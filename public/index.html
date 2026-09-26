@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/app.css?v=20260926b" id="css">
 </head>
 <body>
 <main id="app"></main>
@@ -27,6 +27,16 @@
 <div class="ov" id="ov"></div>
 <div class="sh" id="sh" role="dialog" aria-label="Até quando dar o remédio"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="/app.js"></script>
+<script>
+// Se o estilo não chegou (rede instável, cópia velha no navegador), busca de novo sem cache.
+(function confere(n) {
+  if (getComputedStyle(document.documentElement).getPropertyValue('--papel').trim()) return;
+  if (n > 3) return;
+  var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = '/app.css?r=' + Date.now();
+  document.head.appendChild(l);
+  setTimeout(function () { confere(n + 1); }, 1500);
+})(0);
+</script>
+<script src="/app.js?v=20260926b"></script>
 </body>
 </html>
