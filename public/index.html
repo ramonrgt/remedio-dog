@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Remédios do dog</title>
+<meta name="theme-color" content="#faf8fd">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Remédios">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icone-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<main id="app"></main>
+<nav class="nav" id="nav" hidden><div>
+<a href="#hoje" data-t="hoje"><i class="ti ti-home" aria-hidden="true"></i>Hoje</a>
+<a href="#historico" data-t="historico"><i class="ti ti-calendar" aria-hidden="true"></i>Histórico</a>
+<a href="#pessoas" data-t="pessoas"><i class="ti ti-users" aria-hidden="true"></i>Pessoas</a>
+</div></nav>
+<div class="ov" id="ov"></div>
+<div class="sh" id="sh" role="dialog" aria-label="Até quando dar o remédio"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/app.js"></script>
+</body>
+</html>
