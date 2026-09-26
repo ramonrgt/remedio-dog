@@ -381,6 +381,7 @@ function telaPessoas() {
   app.innerHTML = `<div class="tela">
   <p class="titulo">Pessoas</p><p class="sub" style="margin-top:4px">Quem marca os remédios do ${esc(nome_cachorro || 'dog')}.</p>
   <div class="card trat" style="margin-top:20px">${pessoas.map((p) => `<div class="linha"><span class="inicial" style="width:36px;height:36px;border-radius:10px;font-size:15px;${p.id === sessao.pessoa.id ? '' : 'background:var(--osso);color:#000;box-shadow:var(--sombra)'}">${esc(p.nome[0].toUpperCase())}</span><div class="min0"><p class="nm" style="font-size:15px">${esc(p.nome)}${p.id === sessao.pessoa.id ? ' <span class="sub">(você)</span>' : ''}</p><p class="st">${p.aparelhos ? `<i class="ti ti-bell" aria-hidden="true"></i> Avisos ligados em ${p.aparelhos} celular${p.aparelhos > 1 ? 'es' : ''}` : '<span style="color:var(--laranja)">Avisos desligados</span>'}</p></div></div>`).join('')}</div>
+  <div class="card aviso" style="margin-top:12px"><span class="q" style="background:#dcf8e6;color:#128c4a"><i class="ti ti-brand-whatsapp" aria-hidden="true"></i></span><div style="flex:1"><p style="margin:0;font-weight:600;color:#000">Chamar mais alguém</p><p class="sub" style="font-size:13px;margin-top:2px">Manda o link do app pelo WhatsApp. O PIN você passa à parte.</p></div><a class="b1" id="zap" href="#" style="padding:10px 14px;font-size:14px;text-decoration:none;white-space:nowrap">Compartilhar</a></div>
   <div class="secao"><p>Avisos neste celular</p></div>
   <div id="avisoPush2"></div>
   <div class="secao"><p>Casa</p></div>
@@ -390,6 +391,10 @@ function telaPessoas() {
   <div class="linha"><div class="ic p" style="background:var(--verm-bg);color:var(--verm)"><i class="ti ti-logout" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">Sair deste celular</p><p class="st">Esquece o PIN aqui. Os registros continuam.</p></div><button class="b2" id="sai">Sair</button></div>
   </div></div>`;
   desenhaAvisoPush('avisoPush2', true);
+  const texto = `Oi! Estou usando um app para marcar os remédios do ${nome_cachorro || 'cachorro'}: quem deu e a que horas, com aviso no celular se ninguém der. Abre aqui: ${location.origin}
+O PIN da casa eu te passo.`;
+  $('zap').href = 'https://wa.me/?text=' + encodeURIComponent(texto);
+  $('zap').target = '_blank'; $('zap').rel = 'noopener';
   $('renomeia').onclick = () => pergunta('Nome do cachorro', nome_cachorro, async (v) => { await api('cachorro', { nome: v }); toast('Nome salvo'); carrega(true); });
   $('troca').onclick = () => confirma('Trocar de pessoa?', 'Você escolhe outro nome com o mesmo PIN.', 'Trocar', () => { const pin = sessao.pin; sessao = {}; gravaSessao({}); sessao.pin = pin; api('estado').then((e) => { $('nav').hidden = true; telaEntrar(e); $('pin').value = pin; }); });
   $('sai').onclick = () => confirma('Sair deste celular?', 'Para entrar de novo, vai precisar do PIN da casa.', 'Sair', () => { sessao = {}; gravaSessao({}); location.hash = ''; inicia(); });
