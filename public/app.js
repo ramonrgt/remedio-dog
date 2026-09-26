@@ -137,7 +137,7 @@ function telaHoje() {
   const dadas = new Map(doses.filter((d) => d.dia === hoje).map((d) => [d.remedio_id + '|' + d.horario, d]));
   const lista = previstas(remedios, hoje).sort((a, b) => min(a.h) - min(b.h) || a.r.ordem - b.r.ordem);
   const feitas = lista.filter((x) => dadas.has(x.r.id + '|' + x.h)).length;
-  const atrasadas = lista.filter((x) => !dadas.has(x.r.id + '|' + x.h) && min(agora) >= min(x.h) + 15);
+  const atrasadas = lista.filter((x) => !dadas.has(x.r.id + '|' + x.h) && min(agora) >= min(x.h) + 5);
   const faltam = lista.filter((x) => !dadas.has(x.r.id + '|' + x.h));
   const proxH = faltam.map((x) => x.h).filter((h) => min(h) > min(agora)).sort()[0];
   const prox = proxH ? faltam.filter((x) => x.h === proxH) : [];
@@ -165,9 +165,9 @@ function telaHoje() {
   for (const x of lista) {
     if (x.h !== hAtual) { hAtual = x.h; const [p, ic] = periodo(x.h); grupos += `<div class="sec"><i class="ti ${ic}" aria-hidden="true"></i><b>${p}</b> · ${horaCurta(x.h)}</div>`; }
     const d = dadas.get(x.r.id + '|' + x.h), [bg, fg] = CORES[x.r.cor] || CORES.roxo;
-    const late = !d && min(agora) >= min(x.h) + 15;
+    const late = !d && min(agora) >= min(x.h) + 5;
     const dl = min(agora) - min(x.h);
-    const st = d ? `${esc(d.pessoa || 'Alguém')} deu às ${d.hora}` : late ? `Atrasada ${dl >= 60 ? Math.floor(dl / 60) + 'h' + (dl % 60 ? pad(dl % 60) : '') : dl + ' min'}` : min(agora) >= min(x.h) ? 'Agora' : `Às ${horaCurta(x.h)}${x.r.alerta ? ' · alerta às ' + horaCurta(pad(Math.floor((min(x.h) + 15) / 60)) + ':' + pad((min(x.h) + 15) % 60)) : ''}`;
+    const st = d ? `${esc(d.pessoa || 'Alguém')} deu às ${d.hora}` : late ? `Atrasada ${dl >= 60 ? Math.floor(dl / 60) + 'h' + (dl % 60 ? pad(dl % 60) : '') : dl + ' min'}` : min(agora) >= min(x.h) ? 'Agora' : `Às ${horaCurta(x.h)}${x.r.alerta ? ' · lembrete às ' + horaCurta(pad(Math.floor((min(x.h) - 10) / 60)) + ':' + pad((min(x.h) - 10) % 60)) : ''}`;
     grupos += `<div class="card dose${d ? ' ok' : late ? ' late' : ''}"><div class="ic" style="background:${bg};color:${fg}"><i class="ti ${esc(x.r.icone)}" aria-hidden="true"></i></div><div class="min0"><p class="nm">${esc(x.r.nome)}</p><p class="st">${st}</p></div>${d ? `<div class="ck${d.id === ultimaDada ? ' novo' : ''}"><i class="ti ti-check" aria-hidden="true"></i></div>` : `<button class="b1" data-r="${x.r.id}" data-h="${x.h}">Dei agora</button>`}</div>`;
   }
   if (!lista.length) grupos = '<div class="card" style="padding:20px;margin-top:24px;text-align:center"><p class="sub" style="font-size:14px">Nenhum remédio para hoje. Veja o tratamento abaixo.</p></div>';
@@ -176,6 +176,7 @@ function telaHoje() {
   <div class="topo"><div class="logo" style="width:48px;height:48px;border-radius:12px;font-size:26px"><i class="ti ti-paw" aria-hidden="true"></i></div>
   <div style="flex:1;min-width:0"><p class="titulo">${esc(nome_cachorro || 'Dog')}</p><p class="sub">${data}</p></div>
   <a class="eu" href="#pessoas"><span class="inicial">${esc((sessao.pessoa.nome || '?')[0].toUpperCase())}</span><span>${esc(sessao.pessoa.nome)}</span></a></div>
+  <div id="instalar"></div>
   <div id="avisoPush"></div>
   <div class="heroi"><svg width="84" height="84" viewBox="0 0 84 84" style="flex:none" aria-hidden="true"><circle cx="42" cy="42" r="34" fill="none" stroke="rgba(0,0,0,.08)" stroke-width="8"/><circle cx="42" cy="42" r="34" fill="none" stroke="#121212" stroke-width="8" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - frac)}" transform="rotate(-90 42 42)" style="transition:stroke-dashoffset .6s ease-out"/><text x="42" y="41" text-anchor="middle" style="font:700 20px Figtree,sans-serif;fill:#000">${feitas}/${lista.length}</text><text x="42" y="57" text-anchor="middle" style="font:400 12px Figtree,sans-serif;fill:#333">doses</text></svg><div>${heroiTxt}</div></div>
   ${atrasadas.length ? `<div class="card aviso"><span class="q" style="background:var(--laranja-bg);color:var(--laranja)"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span><span style="flex:1">${atrasadas.length} dose${atrasadas.length > 1 ? 's' : ''} já passou da hora e ninguém marcou</span></div>` : ''}
@@ -188,6 +189,7 @@ function telaHoje() {
   app.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => darDose(b, Number(b.dataset.r), b.dataset.h)));
   app.querySelectorAll('[data-fim]').forEach((b) => (b.onclick = () => abreFolhaFim(remedios.find((r) => r.id === Number(b.dataset.fim)))));
   desenhaAvisoPush();
+  desenhaInstalar();
   ultimaDada = null;
 }
 
@@ -314,7 +316,7 @@ function telaHistorico() {
     for (const x of linhas) {
       const z = dadaEm.get(chave(x.r.id, d, x.h)), al = avisos.get(chave(x.r.id, d, x.h)) || 0, [bg, fg] = CORES[x.r.cor] || CORES.roxo;
       let tag, st;
-      if (!z && d === hoje && min(dados.agora) < min(x.h) + 15) { tag = '<span class="tg" style="background:var(--osso);color:var(--ardosia)">Mais tarde</span>'; st = 'Às ' + horaCurta(x.h); }
+      if (!z && d === hoje && min(dados.agora) < min(x.h) + 5) { tag = '<span class="tg" style="background:var(--osso);color:var(--ardosia)">Mais tarde</span>'; st = 'Às ' + horaCurta(x.h); }
       else if (!z) { tot++; tag = '<span class="tg" style="background:var(--verm-bg);color:var(--verm)">Não dada</span>'; st = `Marcada ${x.h}` + (al ? ` · ${al} aviso${al > 1 ? 's' : ''} sem resposta` : ' · ninguém registrou'); }
       else {
         tot++; dad++;
@@ -457,12 +459,23 @@ async function desenhaAvisos() {
   if (Notification.permission === 'denied') { el.innerHTML = caixa('ti-bell-off', 'background:var(--verm-bg);color:var(--verm)', 'Avisos bloqueados neste celular', 'Libere as notificações deste site nas configurações do navegador e abra o app de novo.'); return; }
   const s = Notification.permission === 'granted' ? await assinatura().catch(() => null) : null;
   if (s) {
-    el.innerHTML = completo ? caixa('ti-bell-ringing', 'background:var(--gelo);color:#000', 'Avisos ligados', 'Se o remédio não for marcado até 15 minutos depois da hora, este celular toca de 5 em 5 minutos até alguém marcar.', '<button class="b2" id="testa" style="margin-top:10px">Mandar um aviso de teste</button>') : '';
+    el.innerHTML = completo ? caixa('ti-bell-ringing', 'background:var(--gelo);color:#000', 'Avisos ligados', '10 minutos antes da hora chega um lembrete. Se ninguém marcar, este celular toca 5 minutos depois da hora e daí de 5 em 5 minutos até alguém marcar.', '<button class="b2" id="testa" style="margin-top:10px">Mandar um aviso de teste</button>') : '';
     const t = $('testa'); if (t) t.onclick = async () => { t.disabled = true; try { await api('testar_aviso'); toast('Aviso de teste enviado'); } catch (err) { toast(err.message, { erro: true }); } t.disabled = false; };
     return;
   }
   el.innerHTML = caixa('ti-bell', 'background:var(--laranja-bg);color:var(--laranja)', 'Ligue os avisos', 'Assim este celular toca se o remédio não for dado na hora.', '<button class="b1" id="liga" style="margin-top:10px;padding:10px 14px;font-size:14px">Ligar avisos</button>');
   $('liga').onclick = ligaAvisos;
+}
+
+/* ---------- ícone na tela inicial (Android: botão; iPhone: pelo Safari) ---------- */
+let pedidoInstalar = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); pedidoInstalar = e; desenhaInstalar(); });
+window.addEventListener('appinstalled', () => { pedidoInstalar = null; desenhaInstalar(); toast('App instalado na tela inicial'); });
+function desenhaInstalar() {
+  const el = $('instalar'); if (!el) return;
+  if (instalado || !pedidoInstalar) { el.innerHTML = ''; return; }
+  el.innerHTML = `<div class="card aviso" style="margin-top:16px"><span class="q logo" style="border-radius:8px"><i class="ti ti-paw" aria-hidden="true"></i></span><div style="flex:1"><p style="margin:0;font-weight:600;color:#000">Ícone na tela inicial</p><p class="sub" style="font-size:13px;margin-top:2px">Abre direto, como um app.</p></div><button class="b1" id="bInstalar" style="padding:10px 14px;font-size:14px">Instalar</button></div>`;
+  $('bInstalar').onclick = async () => { const p = pedidoInstalar; pedidoInstalar = null; p.prompt(); await p.userChoice.catch(() => {}); desenhaInstalar(); };
 }
 
 inicia();

@@ -115,7 +115,7 @@ Deno.serve(async (req) => {
         await avisaTodos({
           titulo: `${p.nome} deu o ${r.nome.toLowerCase()} das ${hora(horario)}`,
           texto: `Às ${nova.hora}. Os avisos pararam.`,
-          tag: `dose-${r.id}-${horario}`,
+          tag: `dose-${horario}`,
         }, { exceto: b.pessoa_id as number }).catch(() => {});
       }
       return responde(200, { dose: nova });
