@@ -186,7 +186,10 @@ function telaHoje() {
   <div class="card trat">${remedios.map((r) => { const [bg, fg] = CORES[r.cor] || CORES.roxo; return `<div class="linha"><div class="ic p" style="background:${bg};color:${fg}"><i class="ti ${esc(r.icone)}" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">${esc(r.nome)}</p><p class="st">${descFim(r, hoje)}</p></div><button class="b2" data-fim="${r.id}"><i class="ti ti-calendar-event" style="font-size:15px" aria-hidden="true"></i>${r.continuo || r.fim ? 'Mudar' : 'Até quando?'}</button></div>`; }).join('')}</div>
   </div>`;
 
-  app.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => darDose(b, Number(b.dataset.r), b.dataset.h)));
+  app.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => {
+    const r = remedios.find((x) => x.id === Number(b.dataset.r)), agora = new Date();
+    confirma(`Registrar ${r.nome} das ${horaCurta(b.dataset.h)}?`, `Vai ficar registrado que ${sessao.pessoa.nome} deu às ${pad(agora.getHours())}:${pad(agora.getMinutes())}.`, 'Sim, dei', () => darDose(b, r.id, b.dataset.h));
+  }));
   app.querySelectorAll('[data-fim]').forEach((b) => (b.onclick = () => abreFolhaFim(remedios.find((r) => r.id === Number(b.dataset.fim)))));
   desenhaAvisoPush();
   desenhaInstalar();
