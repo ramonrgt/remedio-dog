@@ -387,6 +387,7 @@ function telaPessoas() {
   <div class="secao"><p>Casa</p></div>
   <div class="card trat">
   <div class="linha"><div class="ic p" style="background:var(--gelo);color:#000"><i class="ti ti-paw" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">Nome do cachorro</p><p class="st">${esc(nome_cachorro || '—')}</p></div><button class="b2" id="renomeia">Mudar</button></div>
+  <div class="linha"><div class="ic p" style="background:var(--osso);color:#000"><i class="ti ti-lock" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">PIN da casa</p><p class="st" id="pinTxt">••••</p></div><button class="b2" id="verPin">Ver</button><button class="b2" id="trocaPin" style="margin-left:6px">Trocar</button></div>
   <div class="linha"><div class="ic p" style="background:var(--osso);color:#000"><i class="ti ti-switch-horizontal" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">Trocar de pessoa</p><p class="st">Este celular está como ${esc(sessao.pessoa.nome)}.</p></div><button class="b2" id="troca">Trocar</button></div>
   <div class="linha"><div class="ic p" style="background:var(--verm-bg);color:var(--verm)"><i class="ti ti-logout" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">Sair deste celular</p><p class="st">Esquece o PIN aqui. Os registros continuam.</p></div><button class="b2" id="sai">Sair</button></div>
   </div></div>`;
@@ -395,6 +396,14 @@ function telaPessoas() {
 O PIN da casa eu te passo.`;
   $('zap').href = 'https://wa.me/?text=' + encodeURIComponent(texto);
   $('zap').target = '_blank'; $('zap').rel = 'noopener';
+  $('verPin').onclick = () => { const t = $('pinTxt'), vis = t.dataset.v === '1'; t.textContent = vis ? '••••' : sessao.pin; t.dataset.v = vis ? '0' : '1'; $('verPin').textContent = vis ? 'Ver' : 'Esconder'; };
+  $('trocaPin').onclick = () => pergunta('PIN novo (4 a 8 números)', '', async (v) => {
+    if (!/^\d{4,8}$/.test(v)) throw new Error('O PIN tem de ter de 4 a 8 números.');
+    await api('trocar_pin', { novo_pin: v });
+    sessao.pin = v; gravaSessao(sessao);
+    toast('PIN trocado. Os outros celulares vão pedir o PIN novo.');
+    telaPessoas();
+  });
   $('renomeia').onclick = () => pergunta('Nome do cachorro', nome_cachorro, async (v) => { await api('cachorro', { nome: v }); toast('Nome salvo'); carrega(true); });
   $('troca').onclick = () => confirma('Trocar de pessoa?', 'Você escolhe outro nome com o mesmo PIN.', 'Trocar', () => { const pin = sessao.pin; sessao = {}; gravaSessao({}); sessao.pin = pin; api('estado').then((e) => { $('nav').hidden = true; telaEntrar(e); $('pin').value = pin; }); });
   $('sai').onclick = () => confirma('Sair deste celular?', 'Para entrar de novo, vai precisar do PIN da casa.', 'Sair', () => { sessao = {}; gravaSessao({}); location.hash = ''; inicia(); });

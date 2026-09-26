@@ -159,6 +159,13 @@ Deno.serve(async (req) => {
       return responde(200, r);
     }
 
+    if (b.acao === 'trocar_pin') {
+      const novo = String(b.novo_pin ?? '');
+      if (!/^\d{4,8}$/.test(novo)) return responde(400, { erro: 'O PIN novo tem de ter de 4 a 8 números.' });
+      await sql`update remedio.casa set pin_hash = extensions.crypt(${novo}, extensions.gen_salt('bf'))`;
+      return responde(200, { ok: true });
+    }
+
     if (b.acao === 'cachorro') {
       const n = String(b.nome ?? '').trim().slice(0, 30);
       if (!n) return responde(400, { erro: 'Escreva o nome do cachorro.' });
