@@ -16,6 +16,10 @@ Deno.serve(async (req) => {
   if (!CRON || chave !== CRON) return responde(401, { erro: 'Só a rodada do banco chama isto.' });
 
   try {
+    // Sem celular inscrito, não há a quem avisar — e o histórico não conta aviso que não saiu.
+    const [ins] = await sql`select count(*)::int as n from remedio.inscricoes`;
+    if (!ins.n) return responde(200, { doses: 0, sem_celulares: true });
+
     const pendentes = await sql`
       with agora as (select now() at time zone ${FUSO} as t)
       select r.id, r.nome, to_char(h, 'HH24:MI:SS') as horario, agora.t::date as dia, c.nome_cachorro
