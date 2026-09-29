@@ -114,19 +114,35 @@ function rota() {
 }
 window.addEventListener('hashchange', () => { if (sessao.pessoa) rota(); });
 
+// Mostra na hora o que o celular já tem (da última vez) e atualiza em seguida, sem "Carregando…".
+const cacheDados = new Map();
+try { const c = JSON.parse(localStorage.getItem('remedio.cache')); if (c?.k && c?.v) cacheDados.set(c.k, c.v); } catch { /* sem cache */ }
+let pedidoAtual = 0;
 async function carrega(silencioso = false) {
-  if (!silencioso) app.innerHTML = '<div class="carregando"><i class="ti ti-loader-2 gira" aria-hidden="true"></i> Carregando…</div>';
+  let de, ate;
+  if (tela === 'historico') {
+    if (!mesVisto) mesVisto = (dados?.hoje || new Date().toISOString().slice(0, 10)).slice(0, 7);
+    de = mesVisto + '-01'; ate = soma(soma(de, 32).slice(0, 7) + '-01', -1);
+  } else { const h = dados?.hoje || new Date().toISOString().slice(0, 10); de = soma(h, -7); ate = soma(h, 1); }
+  const k = de + '|' + ate, desenha = () => ({ hoje: telaHoje, historico: telaHistorico, pessoas: telaPessoas })[tela]();
+  const guardado = cacheDados.get(k);
+  let desenhou = false;
+  if (!silencioso) {
+    if (guardado) { dados = guardado; desenha(); desenhou = true; }
+    else app.innerHTML = '<div class="carregando"><i class="ti ti-loader-2 gira" aria-hidden="true"></i> Carregando…</div>';
+  }
+  const meu = ++pedidoAtual;
   try {
-    let de, ate;
-    if (tela === 'historico') {
-      if (!mesVisto) mesVisto = (dados?.hoje || new Date().toISOString().slice(0, 10)).slice(0, 7);
-      de = mesVisto + '-01'; ate = soma(soma(de, 32).slice(0, 7) + '-01', -1);
-    } else { const h = dados?.hoje || new Date().toISOString().slice(0, 10); de = soma(h, -7); ate = soma(h, 1); }
-    dados = await api('dados', { de, ate });
+    const novo = await api('dados', { de, ate });
+    if (meu !== pedidoAtual) return; // chegou um pedido mais novo (troca rápida de aba ou mês)
+    const mudou = JSON.stringify(novo) !== JSON.stringify(dados);
+    cacheDados.set(k, novo);
+    if (tela !== 'historico') { try { localStorage.setItem('remedio.cache', JSON.stringify({ k, v: novo })); } catch { /* cheio ou bloqueado */ } }
+    dados = novo;
     document.title = 'Remédios';
-    ({ hoje: telaHoje, historico: telaHistorico, pessoas: telaPessoas })[tela]();
+    if (mudou || !desenhou) desenha();
     if (!silencioso) inscreveSeJaPermitiu();
-  } catch (err) { if (!silencioso) app.innerHTML = `<div class="entrada"><p class="titulo">Não carregou</p><p class="sub" style="margin-top:8px">${esc(err.message)}</p><button class="b1" style="margin-top:20px" onclick="location.reload()">Tentar de novo</button></div>`; }
+  } catch (err) { if (!silencioso && !desenhou) app.innerHTML = `<div class="entrada"><p class="titulo">Não carregou</p><p class="sub" style="margin-top:8px">${esc(err.message)}</p><button class="b1" style="margin-top:20px" onclick="location.reload()">Tentar de novo</button></div>`; }
 }
 setInterval(() => { if (sessao.pessoa && document.visibilityState === 'visible' && !folhaAberta) carrega(true); }, 30000);
 document.addEventListener('visibilitychange', () => { if (sessao.pessoa && document.visibilityState === 'visible' && !folhaAberta) carrega(true); });
@@ -227,7 +243,9 @@ function abreFolhaDar(r, h) {
         try {
           const res = await api('dar', { remedio_id: r.id, horario: h, lat: pos.lat, lng: pos.lng, precisao: pos.prec });
           parar(); fechaFolha(); ultimaDada = res.dose.id;
-          await carrega(true);
+          dados.doses.push({ id: res.dose.id, remedio_id: r.id, dia: dados.hoje, horario: h, hora: res.dose.hora, pessoa: sessao.pessoa.nome, desfazivel: true });
+          telaHoje(); ultimaDada = res.dose.id;
+          carrega(true);
           toast(`${r.nome}: dado às ${res.dose.hora}`, { acao: { rotulo: 'Desfazer', fn: () => desfaz(res.dose.id) } });
         } catch (err) { toast(err.message, { erro: true }); bt.disabled = false; bt.textContent = 'Tentar de novo'; }
       };
@@ -617,7 +635,7 @@ O PIN da casa eu te passo.`;
   $('novoAnimal').onclick = () => abreFolhaAnimal(null);
   $('gravaRede').onclick = () => confirma('Gravar a rede da empresa?', 'Faça isso conectado no Wi-Fi da empresa. Cada dose passa a mostrar se foi marcada nessa rede ou em outra. Não bloqueia ninguém.', 'Gravar esta rede', async () => { try { await api('rede_empresa'); toast('Rede da empresa gravada'); carrega(true); } catch (err) { toast(err.message, { erro: true }); } });
   $('troca').onclick = () => confirma('Trocar de pessoa?', 'Você escolhe outro nome com o mesmo PIN.', 'Trocar', () => { const pin = sessao.pin; sessao = {}; gravaSessao({}); sessao.pin = pin; api('estado').then((e) => { $('nav').hidden = true; telaEntrar(e); $('pin').value = pin; }); });
-  $('sai').onclick = () => confirma('Sair deste celular?', 'Para entrar de novo, vai precisar do PIN da casa.', 'Sair', () => { sessao = {}; gravaSessao({}); location.hash = ''; inicia(); });
+  $('sai').onclick = () => confirma('Sair deste celular?', 'Para entrar de novo, vai precisar do PIN da casa.', 'Sair', () => { sessao = {}; gravaSessao({}); try { localStorage.removeItem('remedio.cache'); } catch { /* nada */ } location.hash = ''; inicia(); });
 }
 
 /* ---------- diálogos próprios (sem prompt/confirm do navegador) ---------- */
