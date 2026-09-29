@@ -152,11 +152,11 @@ button{font-family:inherit}
 }
 
 /* animais, carinhas e folhas novas */
-.pets{display:flex;gap:14px;margin-top:20px;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:none}
+.pets{display:flex;gap:14px;margin:14px -8px 0;overflow-x:auto;padding:8px 8px 6px;scrollbar-width:none}
 .pets::-webkit-scrollbar{display:none}
 .pet{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--ardosia);cursor:pointer;background:none;border:none;padding:0;flex:none;max-width:64px}
 .pet .av{width:58px;height:58px;border-radius:16px;background:var(--branco);box-shadow:var(--sombra);display:flex;align-items:center;justify-content:center;overflow:hidden;transition:box-shadow .2s,transform .2s}
-.pet .av img{width:58px!important;height:58px!important;border-radius:16px!important}
+.pet .av .avt{width:100%!important;height:100%!important;border-radius:0!important;box-shadow:none;background:transparent}
 .pet:hover .av{transform:translateY(-2px)}
 .pet.on{color:#000;font-weight:600}
 .pet.on .av{box-shadow:0 0 0 2px var(--papel),0 0 0 4px var(--carvao)}
@@ -164,7 +164,8 @@ button{font-family:inherit}
 .sem-botao{background:none;border:none;padding:0;cursor:pointer;flex:none}
 .grade-av{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .opt{aspect-ratio:1;border-radius:14px;background:var(--branco);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:var(--sombra);padding:3px;transition:transform .15s,box-shadow .2s;overflow:hidden}
-.opt img{width:100%;height:100%;border-radius:11px;object-fit:cover}
+.opt img{width:100%;height:100%;object-fit:contain;object-position:center bottom}
+.grade-av .opt{align-items:flex-end;padding:10% 10% 0}
 .opt:hover{transform:scale(1.04)}
 .opt.on{box-shadow:0 0 0 2px var(--branco),0 0 0 4px var(--azul)}
 .grade-ic{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
@@ -177,3 +178,5 @@ button{font-family:inherit}
 .dotok{width:26px;height:26px;border-radius:50%;background:var(--carvao);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;flex:none;transition:background .3s}
 .dose .cedo{margin-left:auto;white-space:nowrap;font-size:13px;color:var(--ardosia)}
 @media (max-width:360px){.grade-ic{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.avt{display:flex;align-items:flex-end;justify-content:center;background:#fff;box-shadow:var(--sombra);overflow:hidden;box-sizing:border-box;flex:none}
+.avt img{width:100%;height:100%;object-fit:contain;object-position:center bottom;display:block}

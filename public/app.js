@@ -150,7 +150,8 @@ document.addEventListener('visibilitychange', () => { if (sessao.pessoa && docum
 /* ---------- animais ---------- */
 const AVATARES = [['caramelo', 'Vira-lata caramelo'], ['tricolor', 'Vira-lata tricolor'], ['preto-e-branco', 'Vira-lata preto e branco'], ['labrador-preto', 'Labrador preto'], ['labrador-marrom', 'Labrador marrom'], ['golden', 'Golden'], ['beagle', 'Beagle'], ['shih-tzu', 'Shih tzu'], ['salsicha', 'Salsicha'], ['dalmata', 'Dálmata'], ['pug', 'Pug'], ['pitbull', 'Pitbull']];
 const ICONES_REM = ['ti-pill', 'ti-capsule-horizontal', 'ti-sun', 'ti-droplet', 'ti-vaccine', 'ti-bone', 'ti-heart', 'ti-bottle'];
-const avatarImg = (a, px) => `<img src="/avatares/${esc(a?.avatar || 'caramelo')}.webp" alt="" width="${px}" height="${px}" style="width:${px}px;height:${px}px;border-radius:${Math.round(px / 3.6)}px;object-fit:cover;background:#fff;display:block">`;
+// A carinha fica dentro de um quadro branco com folga em cima e dos lados (a base encosta, como um busto).
+const avatarImg = (a, px) => `<span class="avt" style="width:${px}px;height:${px}px;border-radius:${Math.round(px / 3.6)}px;padding:${Math.round(px * 0.1)}px ${Math.round(px * 0.1)}px 0"><img src="/avatares/${esc(a?.avatar || 'caramelo')}.webp?v=4" alt="" width="${px}" height="${px}"></span>`;
 function leAnimalSel() { try { return Number(localStorage.getItem('remedio.animal')) || null; } catch { return null; } }
 function animalAtual() {
   const lista = dados?.animais || [];
@@ -285,7 +286,7 @@ function abreFolhaAnimal(a) {
   <div style="display:flex;justify-content:center" id="aBig">${avatarImg({ avatar: av }, 104)}</div>
   <label class="campo"><span>Nome</span><input id="aNome" maxlength="30" value="${esc(a?.nome || '')}" placeholder="Nome do animal"></label>
   <p style="margin:18px 0 8px;font-size:14px;font-weight:500;color:var(--grafite)">Carinha</p>
-  <div class="grade-av">${AVATARES.map(([id, n]) => `<button class="opt${id === av ? ' on' : ''}" data-av="${id}" aria-label="${n}"><img src="/avatares/${id}.webp" alt="" width="64" height="64"></button>`).join('')}</div>
+  <div class="grade-av">${AVATARES.map(([id, n]) => `<button class="opt${id === av ? ' on' : ''}" data-av="${id}" aria-label="${n}"><img src="/avatares/${id}.webp?v=4" alt="" width="64" height="64"></button>`).join('')}</div>
   ${a ? `<div class="card trat" style="margin-top:18px"><div class="linha"><div class="ic p" style="background:var(--gelo);color:#000"><i class="ti ti-map-pin" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">Local do ${esc(a.nome)}</p><p class="st">${localDe(a)}</p></div><button class="b2" id="aLocal">${a.lat == null ? 'Marcar' : 'Marcar de novo'}</button></div></div>` : ''}
   <p class="erro-txt" id="aEr"></p>
   <div style="display:flex;gap:10px;margin-top:4px"><button class="b2" id="ac" style="padding:12px 16px;font-size:15px">Cancelar</button><button class="b1" id="as" style="flex:1">${a ? 'Salvar' : 'Criar animal'}</button></div>`;
