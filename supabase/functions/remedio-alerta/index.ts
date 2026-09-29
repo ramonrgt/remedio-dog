@@ -29,11 +29,11 @@ Deno.serve(async (req) => {
     // tipo 'atraso': 5 min depois ou mais, antes da dose seguinte, com o último aviso há 4+ min.
     const pendentes = await sql`
       with agora as (select now() at time zone ${FUSO} as t)
-      select r.id, r.nome, to_char(h, 'HH24:MI:SS') as horario, agora.t::date as dia, c.nome_cachorro,
+      select r.id, r.nome, to_char(h, 'HH24:MI:SS') as horario, agora.t::date as dia, an.nome as animal,
              case when agora.t::time < h then 'lembrete' else 'atraso' end as tipo
         from remedio.remedios r
         cross join agora
-        cross join remedio.casa c
+        join remedio.animais an on an.id = r.animal_id
         cross join lateral unnest(r.horarios) h
         left join remedio.alertas a on a.remedio_id = r.id and a.dia = agora.t::date and a.horario = h
        where r.alerta
@@ -47,7 +47,7 @@ Deno.serve(async (req) => {
              and agora.t::time < coalesce((select min(h2) from unnest(r.horarios) h2 where h2 > h), time '23:59:59')
              and (a.remedio_id is null or a.enviados = 0 or a.ultimo_em <= now() - interval '4 minutes'))
          )
-       order by h, r.ordem`;
+       order by h, an.ordem, r.ordem`;
 
     // Agrupa por horário + tipo: um aviso só para "antibiótico, D3 e ômega 3 das 7h".
     const grupos = new Map<string, typeof pendentes>();
@@ -59,9 +59,11 @@ Deno.serve(async (req) => {
 
     const saida = [];
     for (const [, g] of grupos) {
-      const { horario, tipo, nome_cachorro } = g[0];
-      const nomes = juntaNomes(g.map((p) => p.nome.toLowerCase()));
-      const doCao = nome_cachorro ? ` do ${nome_cachorro}` : '';
+      const { horario, tipo } = g[0];
+      // "Bruno: antibiótico e D3 · Mel: vermífugo" — sem artigo, que não sabemos o gênero do animal.
+      const porAnimal = new Map<string, string[]>();
+      for (const p of g) porAnimal.set(p.animal, [...(porAnimal.get(p.animal) ?? []), p.nome.toLowerCase()]);
+      const lista = [...porAnimal].map(([a, rs]) => `${a}: ${juntaNomes(rs)}`).join(' · ');
       let n = 0;
       for (const p of g) {
         const [a] = tipo === 'lembrete'
@@ -72,11 +74,10 @@ Deno.serve(async (req) => {
                       returning enviados`;
         n = Math.max(n, a?.enviados ?? 0);
       }
-      const plural = g.length > 1;
       const aviso = tipo === 'lembrete'
-        ? { titulo: `Daqui a 10 min: ${nomes}${doCao}`, texto: `Dose das ${hora(horario)}. Quem der, marque no app.` }
-        : { titulo: `${nomes[0].toUpperCase() + nomes.slice(1)}${doCao} das ${hora(horario)} ainda não ${plural ? 'foram dados' : 'foi dado'}`,
-            texto: n > 1 ? `${n}º aviso. Toque para marcar quem deu.` : 'Toque para marcar quem deu.' };
+        ? { titulo: `Daqui a pouco, às ${hora(horario)}`, texto: `${lista}. Quem der, marque no app.` }
+        : { titulo: `Remédio das ${hora(horario)} ainda não foi dado`,
+            texto: `${lista}. ${n > 1 ? `${n}º aviso. ` : ''}Toque para marcar quem deu.` };
       const r = await avisaTodos({ ...aviso, tag: `dose-${horario.slice(0, 5)}`, renotificar: tipo === 'atraso' });
       saida.push({ horario, tipo, remedios: g.map((p) => p.nome), aviso: n, ...r });
     }

@@ -84,7 +84,7 @@ function telaConfigurar() {
 
 function telaEntrar(e) {
   const nomes = e.pessoas.map((p) => `<button type="button" class="chip" data-n="${esc(p.nome)}">${esc(p.nome)}</button>`).join('');
-  app.innerHTML = `<form class="entrada" id="f" autocomplete="off">${cabecalhoEntrada(e.nome_cachorro ? 'Remédios do ' + esc(e.nome_cachorro) : 'Remédios do dog', 'Entre com o PIN da casa. Peça para quem configurou o app.')}
+  app.innerHTML = `<form class="entrada" id="f" autocomplete="off">${cabecalhoEntrada('Remédios', 'Entre com o PIN da casa. Peça para quem configurou o app.')}
   <label class="campo"><span>PIN da casa</span><input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="8" type="password" required></label>
   <div class="campo"><span>Quem é você?</span>${nomes ? `<div class="chips" style="flex-wrap:wrap">${nomes}</div>` : ''}<input id="nome" maxlength="40" placeholder="${nomes ? 'Ou escreva outro nome' : 'Seu nome'}" style="margin-top:${nomes ? 8 : 0}px" required></div>
   <p class="erro-txt" id="er"></p>
@@ -123,7 +123,7 @@ async function carrega(silencioso = false) {
       de = mesVisto + '-01'; ate = soma(soma(de, 32).slice(0, 7) + '-01', -1);
     } else { const h = dados?.hoje || new Date().toISOString().slice(0, 10); de = soma(h, -7); ate = soma(h, 1); }
     dados = await api('dados', { de, ate });
-    document.title = dados.nome_cachorro ? `Remédios do ${dados.nome_cachorro}` : 'Remédios do dog';
+    document.title = 'Remédios';
     ({ hoje: telaHoje, historico: telaHistorico, pessoas: telaPessoas })[tela]();
     if (!silencioso) inscreveSeJaPermitiu();
   } catch (err) { if (!silencioso) app.innerHTML = `<div class="entrada"><p class="titulo">Não carregou</p><p class="sub" style="margin-top:8px">${esc(err.message)}</p><button class="b1" style="margin-top:20px" onclick="location.reload()">Tentar de novo</button></div>`; }
@@ -131,9 +131,198 @@ async function carrega(silencioso = false) {
 setInterval(() => { if (sessao.pessoa && document.visibilityState === 'visible' && !folhaAberta) carrega(true); }, 30000);
 document.addEventListener('visibilitychange', () => { if (sessao.pessoa && document.visibilityState === 'visible' && !folhaAberta) carrega(true); });
 
+/* ---------- animais ---------- */
+const AVATARES = [['caramelo', 'Vira-lata caramelo'], ['tricolor', 'Vira-lata tricolor'], ['preto-e-branco', 'Vira-lata preto e branco'], ['labrador-preto', 'Labrador preto'], ['labrador-marrom', 'Labrador marrom'], ['golden', 'Golden'], ['beagle', 'Beagle'], ['shih-tzu', 'Shih tzu'], ['salsicha', 'Salsicha'], ['dalmata', 'Dálmata'], ['pug', 'Pug'], ['pitbull', 'Pitbull']];
+const ICONES_REM = ['ti-pill', 'ti-capsule-horizontal', 'ti-sun', 'ti-droplet', 'ti-vaccine', 'ti-bone', 'ti-heart', 'ti-bottle'];
+const avatarImg = (a, px) => `<img src="/avatares/${esc(a?.avatar || 'caramelo')}.webp" alt="" width="${px}" height="${px}" style="width:${px}px;height:${px}px;border-radius:${Math.round(px / 3.6)}px;object-fit:cover;background:#fff;display:block">`;
+function leAnimalSel() { try { return Number(localStorage.getItem('remedio.animal')) || null; } catch { return null; } }
+function animalAtual() {
+  const lista = dados?.animais || [];
+  let id = leAnimalSel();
+  return lista.find((a) => a.id === id) || lista[0] || null;
+}
+function escolheAnimal(id) { try { localStorage.setItem('remedio.animal', String(id)); } catch { /* só nesta aba */ } }
+const remediosDo = (a) => (a ? dados.remedios.filter((r) => r.animal_id === a.id) : []);
+function fileiraAnimais(atual) {
+  return `<div class="pets">${dados.animais.map((a) => `<button class="pet${a.id === atual?.id ? ' on' : ''}" data-pet="${a.id}"><span class="av">${avatarImg(a, 56)}</span>${esc(a.nome)}</button>`).join('')}<button class="pet" data-pet-novo><span class="av add"><i class="ti ti-plus" aria-hidden="true"></i></span>Novo</button></div>`;
+}
+function ligaFileira(depois) {
+  app.querySelectorAll('[data-pet]').forEach((b) => (b.onclick = () => { escolheAnimal(Number(b.dataset.pet)); depois(); }));
+  const n = app.querySelector('[data-pet-novo]'); if (n) n.onclick = () => abreFolhaAnimal(null);
+}
+
+/* ---------- GPS ---------- */
+function metros(lat1, lng1, lat2, lng2) {
+  const R = 6371000, rad = Math.PI / 180;
+  const a = Math.sin(((lat2 - lat1) * rad) / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lng2 - lng1) * rad) / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+const dentro = (a, dist, prec) => prec <= 50 && dist <= a.raio_m + Math.min(prec, 15) / 2;
+// Acompanha o GPS por até `ms`, chamando `cada(leituras)` a cada leitura nova. Devolve a função que para.
+function acompanhaGPS(ms, cada, erro) {
+  if (!('geolocation' in navigator)) { erro('Este navegador não dá a localização.'); return () => {}; }
+  const leituras = [];
+  const id = navigator.geolocation.watchPosition(
+    (p) => { leituras.push({ lat: p.coords.latitude, lng: p.coords.longitude, prec: p.coords.accuracy }); cada(leituras); },
+    (e) => erro(e.code === 1 ? 'A localização está bloqueada para este app. Libere nas configurações do navegador e tente de novo.' : 'Não deu para achar a localização. Ligue o GPS e o Wi-Fi e tente de novo.'),
+    { enableHighAccuracy: true, maximumAge: 0, timeout: ms });
+  const t = setTimeout(() => navigator.geolocation.clearWatch(id), ms);
+  return () => { clearTimeout(t); navigator.geolocation.clearWatch(id); };
+}
+const melhor = (ls) => ls.reduce((m, l) => (!m || l.prec < m.prec ? l : m), null);
+// Média pesada pela precisão (leitura mais precisa pesa mais) — para marcar o ponto do animal.
+function media(ls) {
+  const boas = ls.filter((l) => l.prec <= 30); if (!boas.length) return null;
+  let sw = 0, la = 0, ln = 0; for (const l of boas) { const w = 1 / (l.prec * l.prec); sw += w; la += l.lat * w; ln += l.lng * w; }
+  return { lat: la / sw, lng: ln / sw, prec: melhor(boas).prec, n: boas.length };
+}
+
+/* ---------- folha genérica ---------- */
+let aoFecharFolha = null;
+function abreFolha(html, ligar, aoFechar) {
+  folhaAberta = true; aoFecharFolha = aoFechar || null;
+  $('sh').innerHTML = `<div class="alca"></div>${html}`;
+  ligar($('sh'));
+  $('ov').classList.add('on'); $('sh').classList.add('on');
+}
+
+/* ---------- Dei agora: janela + local ---------- */
+function abreFolhaDar(r, h) {
+  const a = dados.animais.find((x) => x.id === r.animal_id), [bg, fg] = CORES[r.cor] || CORES.roxo;
+  let pos = null, parar = () => {};
+  const html = `<div style="display:flex;align-items:center;gap:12px;margin-bottom:16px"><div class="ic" style="background:${bg};color:${fg}"><i class="ti ${esc(r.icone)}" aria-hidden="true"></i></div><div class="min0"><p class="sub">Registrar dose</p><p style="margin:0;font-size:20px;font-weight:700;line-height:1.2">${esc(r.nome)} do ${esc(a.nome)} · ${horaCurta(h)}</p></div><button class="ib" id="dx" aria-label="Fechar" style="margin-left:auto"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+  <div class="card" style="padding:4px 14px">
+    <div class="chk"><span class="dotok" id="gIc"><i class="ti ti-loader-2 gira" aria-hidden="true"></i></span><div class="min0"><b style="font-weight:600">Perto do ${esc(a.nome)}</b><br><span class="sub" style="font-size:13px" id="gTx">Procurando você no GPS…</span></div></div>
+    <div class="chk"><span class="dotok"><i class="ti ti-clock" aria-hidden="true"></i></span><div class="min0"><b style="font-weight:600">Hora de agora</b><br><span class="sub" style="font-size:13px">Fica registrado ${esc(sessao.pessoa.nome)}, na hora exata do toque.</span></div></div>
+  </div>
+  <p class="sub" style="font-size:13px;margin:12px 2px 0;line-height:1.5">Dica: com o Wi-Fi ligado o celular se localiza melhor dentro da empresa.</p>
+  <div style="display:flex;gap:10px;margin-top:16px"><button class="b2" id="dc" style="padding:12px 16px;font-size:15px">Cancelar</button><button class="b1" id="ds" style="flex:1" disabled>Aguardando o GPS…</button></div>`;
+  abreFolha(html, (sh) => {
+    const ic = sh.querySelector('#gIc'), tx = sh.querySelector('#gTx'), bt = sh.querySelector('#ds');
+    const estado = (ok, texto, rotulo) => {
+      ic.innerHTML = `<i class="ti ${ok === null ? 'ti-loader-2 gira' : ok ? 'ti-check' : 'ti-x'}" aria-hidden="true"></i>`;
+      ic.style.background = ok === false ? 'var(--verm-bg)' : ok ? 'var(--carvao)' : 'var(--linha)';
+      ic.style.color = ok === false ? 'var(--verm)' : ok ? '#fff' : 'var(--ardosia)';
+      tx.textContent = texto; bt.disabled = !ok; bt.textContent = rotulo;
+    };
+    if (a.lat == null) {
+      estado(false, `O local do ${a.nome} ainda não foi marcado.`, `Marcar: o ${a.nome} fica aqui`);
+      bt.disabled = false; bt.onclick = () => { fechaFolha(); marcaLocal(a); };
+    } else {
+      parar = acompanhaGPS(25000, (ls) => {
+        const m = melhor(ls); pos = m;
+        const d = Math.round(metros(m.lat, m.lng, a.lat, a.lng));
+        if (m.prec > 50) estado(null, `GPS impreciso (±${Math.round(m.prec)} m). Aguarde…`, 'Aguardando o GPS…');
+        else if (dentro(a, d, m.prec)) { estado(true, `Você está a ${d} m do ${a.nome}.`, 'Sim, dei agora'); }
+        else estado(false, `Você está a ${d} m do ${a.nome}. Chegue mais perto (até ${a.raio_m} m).`, 'Longe demais para registrar');
+      }, (msg) => { estado(false, msg, 'Sem localização'); });
+      bt.onclick = async () => {
+        if (!pos) return;
+        bt.disabled = true; bt.innerHTML = '<i class="ti ti-loader-2 gira" aria-hidden="true"></i>';
+        try {
+          const res = await api('dar', { remedio_id: r.id, horario: h, lat: pos.lat, lng: pos.lng, precisao: pos.prec });
+          parar(); fechaFolha(); ultimaDada = res.dose.id;
+          await carrega(true);
+          toast(`${r.nome}: dado às ${res.dose.hora}`, { acao: { rotulo: 'Desfazer', fn: () => desfaz(res.dose.id) } });
+        } catch (err) { toast(err.message, { erro: true }); bt.disabled = false; bt.textContent = 'Tentar de novo'; }
+      };
+    }
+    sh.querySelector('#dx').onclick = sh.querySelector('#dc').onclick = fechaFolha;
+  }, () => parar());
+}
+
+/* ---------- "o Bruno fica aqui": marca o ponto do animal ---------- */
+function marcaLocal(a) {
+  confirma(`Você está ao lado do ${a.nome}?`, `O app vai guardar este ponto como o lugar do ${a.nome}. Daí em diante, só marca remédio quem estiver a até ${a.raio_m} m daqui.`, 'Sim, marcar aqui', () => {
+    let parar = () => {};
+    dialogo(`<p style="margin:0;font-size:18px;font-weight:700">Marcando o local…</p><p class="sub" id="lTx" style="margin-top:8px;font-size:14px;line-height:1.5">Fique parado ao lado do ${esc(a.nome)} por uns segundos.</p><div style="height:6px;background:var(--linha);border-radius:3px;margin-top:16px;overflow:hidden"><div id="lBar" style="height:100%;width:0;background:var(--carvao);transition:width .4s"></div></div><button class="b2" data-x style="width:100%;justify-content:center;margin-top:18px;padding:11px">Cancelar</button>`, (d) => {
+      const tx = d.querySelector('#lTx'), bar = d.querySelector('#lBar');
+      d.querySelector('[data-x]').onclick = () => { parar(); d.close(); };
+      const ini = Date.now(), DUR = 10000;
+      const tick = setInterval(() => { bar.style.width = Math.min(100, ((Date.now() - ini) / DUR) * 100) + '%'; }, 200);
+      let ult = [];
+      parar = acompanhaGPS(DUR, (ls) => { ult = ls; const m = melhor(ls); tx.textContent = `Precisão do GPS: ±${Math.round(m.prec)} m · ${ls.length} leitura${ls.length > 1 ? 's' : ''}`; }, (msg) => { clearInterval(tick); tx.textContent = msg; });
+      setTimeout(async () => {
+        clearInterval(tick); parar();
+        const m = media(ult);
+        if (!m) { tx.textContent = 'O GPS não ficou preciso o bastante (precisa de ±30 m ou menos). Ligue o Wi-Fi e tente de novo, de preferência perto de uma janela.'; return; }
+        try {
+          await api('animal_local', { animal_id: a.id, lat: m.lat, lng: m.lng, precisao: m.prec });
+          d.close(); toast(`Local do ${a.nome} marcado (±${Math.round(m.prec)} m)`); carrega(true);
+        } catch (err) { tx.textContent = err.message; }
+      }, DUR + 300);
+    });
+  });
+}
+
+/* ---------- perfil do animal ---------- */
+function abreFolhaAnimal(a) {
+  let av = a?.avatar || 'caramelo';
+  const html = `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px"><p style="margin:0;font-size:20px;font-weight:700">${a ? 'Perfil do animal' : 'Novo animal'}</p><button class="ib" id="ax" aria-label="Fechar"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+  <div style="display:flex;justify-content:center" id="aBig">${avatarImg({ avatar: av }, 104)}</div>
+  <label class="campo"><span>Nome</span><input id="aNome" maxlength="30" value="${esc(a?.nome || '')}" placeholder="Nome do animal"></label>
+  <p style="margin:18px 0 8px;font-size:14px;font-weight:500;color:var(--grafite)">Carinha</p>
+  <div class="grade-av">${AVATARES.map(([id, n]) => `<button class="opt${id === av ? ' on' : ''}" data-av="${id}" aria-label="${n}"><img src="/avatares/${id}.webp" alt="" width="64" height="64"></button>`).join('')}</div>
+  ${a ? `<div class="card trat" style="margin-top:18px"><div class="linha"><div class="ic p" style="background:var(--gelo);color:#000"><i class="ti ti-map-pin" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">Local do ${esc(a.nome)}</p><p class="st">${a.lat == null ? '<span style="color:var(--laranja);font-weight:500">Ainda não marcado</span>' : `Marcado · raio de ${a.raio_m} m`}</p></div><button class="b2" id="aLocal">${a.lat == null ? 'Marcar' : 'Marcar de novo'}</button></div></div>` : ''}
+  <p class="erro-txt" id="aEr"></p>
+  <div style="display:flex;gap:10px;margin-top:4px"><button class="b2" id="ac" style="padding:12px 16px;font-size:15px">Cancelar</button><button class="b1" id="as" style="flex:1">${a ? 'Salvar' : 'Criar animal'}</button></div>`;
+  abreFolha(html, (sh) => {
+    sh.querySelectorAll('[data-av]').forEach((b) => (b.onclick = () => { av = b.dataset.av; sh.querySelectorAll('[data-av]').forEach((x) => x.classList.toggle('on', x === b)); sh.querySelector('#aBig').innerHTML = avatarImg({ avatar: av }, 104); }));
+    sh.querySelector('#ax').onclick = sh.querySelector('#ac').onclick = fechaFolha;
+    const l = sh.querySelector('#aLocal'); if (l) l.onclick = () => { fechaFolha(); marcaLocal(a); };
+    sh.querySelector('#as').onclick = async () => {
+      const nome = sh.querySelector('#aNome').value.trim();
+      if (!nome) return (sh.querySelector('#aEr').textContent = 'Escreva o nome do animal.');
+      try {
+        const r = await api('animal_salvar', { id: a?.id, nome, avatar: av });
+        escolheAnimal(r.id); fechaFolha(); toast(a ? 'Perfil salvo' : `${nome} cadastrado. Agora marque o local e os remédios.`); carrega(true);
+      } catch (err) { sh.querySelector('#aEr').textContent = err.message; }
+    };
+  });
+}
+
+/* ---------- novo remédio ---------- */
+function abreFolhaRemedio(a) {
+  let icone = 'ti-pill', cor = 'roxo', dur = null, horarios = ['07:00'];
+  const desenha = (sh) => {
+    sh.querySelector('#rIc').innerHTML = ICONES_REM.map((i) => `<button class="opt ic-opt${i === icone ? ' on' : ''}" data-ic="${i}" aria-label="Ícone"><i class="ti ${i}" aria-hidden="true"></i></button>`).join('');
+    sh.querySelector('#rCor').innerHTML = Object.entries(CORES).map(([k, [b, f]]) => `<button class="opt cor-opt${k === cor ? ' on' : ''}" data-cor="${k}" aria-label="${k}" style="background:${b};color:${f}"><i class="ti ${icone}" aria-hidden="true"></i></button>`).join('');
+    sh.querySelector('#rHs').innerHTML = horarios.map((h, i) => `<div class="hora-lin"><input type="time" value="${h}" data-h="${i}">${horarios.length > 1 ? `<button class="ib" data-hx="${i}" aria-label="Tirar horário"><i class="ti ti-trash" aria-hidden="true"></i></button>` : ''}</div>`).join('');
+    sh.querySelector('#rDur').innerHTML = [[5, '5 dias'], [7, '7 dias'], [10, '10 dias'], [14, '14 dias'], [30, '30 dias'], ['c', 'Uso contínuo'], [null, 'Definir depois']].map(([v, n]) => `<button class="chip${dur === v ? ' on' : ''}" data-dur="${v}">${n}</button>`).join('');
+    sh.querySelectorAll('[data-ic]').forEach((b) => (b.onclick = () => { icone = b.dataset.ic; desenha(sh); }));
+    sh.querySelectorAll('[data-cor]').forEach((b) => (b.onclick = () => { cor = b.dataset.cor; desenha(sh); }));
+    sh.querySelectorAll('[data-h]').forEach((i) => (i.onchange = () => { horarios[Number(i.dataset.h)] = i.value; }));
+    sh.querySelectorAll('[data-hx]').forEach((b) => (b.onclick = () => { horarios.splice(Number(b.dataset.hx), 1); desenha(sh); }));
+    sh.querySelectorAll('[data-dur]').forEach((b) => (b.onclick = () => { const v = b.dataset.dur; dur = v === 'null' ? null : v === 'c' ? 'c' : Number(v); desenha(sh); }));
+  };
+  const html = `<div style="display:flex;align-items:center;gap:12px;margin-bottom:8px">${avatarImg(a, 44)}<div class="min0"><p class="sub">Novo remédio do</p><p style="margin:0;font-size:20px;font-weight:700;line-height:1.2">${esc(a.nome)}</p></div><button class="ib" id="rx" aria-label="Fechar" style="margin-left:auto"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+  <label class="campo"><span>Nome do remédio</span><input id="rNome" maxlength="30" placeholder="Vermífugo"></label>
+  <p class="rot">Ícone</p><div class="grade-ic" id="rIc"></div>
+  <p class="rot">Cor</p><div class="grade-ic" id="rCor"></div>
+  <p class="rot">Horários</p><div id="rHs"></div><button class="b2" id="rMais" style="margin-top:8px"><i class="ti ti-plus" aria-hidden="true"></i>Outro horário</button>
+  <p class="rot">Por quanto tempo</p><div class="qs" id="rDur"></div>
+  <p class="erro-txt" id="rEr"></p>
+  <div style="display:flex;gap:10px;margin-top:4px"><button class="b2" id="rc" style="padding:12px 16px;font-size:15px">Cancelar</button><button class="b1" id="rs" style="flex:1">Adicionar remédio</button></div>`;
+  abreFolha(html, (sh) => {
+    desenha(sh);
+    sh.querySelector('#rMais').onclick = () => { if (horarios.length < 6) { horarios.push('19:00'); desenha(sh); } };
+    sh.querySelector('#rx').onclick = sh.querySelector('#rc').onclick = fechaFolha;
+    sh.querySelector('#rs').onclick = async () => {
+      const nome = sh.querySelector('#rNome').value.trim();
+      if (!nome) return (sh.querySelector('#rEr').textContent = 'Escreva o nome do remédio.');
+      const fim = typeof dur === 'number' ? soma(dados.hoje, dur - 1) : null;
+      try {
+        await api('remedio_salvar', { animal_id: a.id, nome, icone, cor, horarios, continuo: dur === 'c', fim });
+        fechaFolha(); toast(`${nome} adicionado para o ${a.nome}`); carrega(true);
+      } catch (err) { sh.querySelector('#rEr').textContent = err.message; }
+    };
+  });
+}
+
 /* ---------- HOJE ---------- */
 function telaHoje() {
-  const { hoje, agora, remedios, doses, nome_cachorro } = dados;
+  const { hoje, agora, doses } = dados;
+  const bicho = animalAtual(), remedios = remediosDo(bicho), janela = dados.janela_antes_min || 0;
   const dadas = new Map(doses.filter((d) => d.dia === hoje).map((d) => [d.remedio_id + '|' + d.horario, d]));
   const lista = previstas(remedios, hoje).sort((a, b) => min(a.h) - min(b.h) || a.r.ordem - b.r.ordem);
   const feitas = lista.filter((x) => dadas.has(x.r.id + '|' + x.h)).length;
@@ -168,28 +357,32 @@ function telaHoje() {
     const late = !d && min(agora) >= min(x.h) + 5;
     const dl = min(agora) - min(x.h);
     const st = d ? `${esc(d.pessoa || 'Alguém')} deu às ${d.hora}` : late ? `Atrasada ${dl >= 60 ? Math.floor(dl / 60) + 'h' + (dl % 60 ? pad(dl % 60) : '') : dl + ' min'}` : min(agora) >= min(x.h) ? 'Agora' : `Às ${horaCurta(x.h)}${x.r.alerta ? ' · lembrete às ' + horaCurta(pad(Math.floor((min(x.h) - 10) / 60)) + ':' + pad((min(x.h) - 10) % 60)) : ''}`;
-    grupos += `<div class="card dose${d ? ' ok' : late ? ' late' : ''}"><div class="ic" style="background:${bg};color:${fg}"><i class="ti ${esc(x.r.icone)}" aria-hidden="true"></i></div><div class="min0"><p class="nm">${esc(x.r.nome)}</p><p class="st">${st}</p></div>${d ? `<div class="ck${d.id === ultimaDada ? ' novo' : ''}"><i class="ti ti-check" aria-hidden="true"></i></div>` : `<button class="b1" data-r="${x.r.id}" data-h="${x.h}">Dei agora</button>`}</div>`;
+    grupos += `<div class="card dose${d ? ' ok' : late ? ' late' : ''}"><div class="ic" style="background:${bg};color:${fg}"><i class="ti ${esc(x.r.icone)}" aria-hidden="true"></i></div><div class="min0"><p class="nm">${esc(x.r.nome)}</p><p class="st">${st}</p></div>${d ? `<div class="ck${d.id === ultimaDada ? ' novo' : ''}"><i class="ti ti-check" aria-hidden="true"></i></div>` : min(agora) >= min(x.h) - janela ? `<button class="b1" data-r="${x.r.id}" data-h="${x.h}">Dei agora</button>` : `<button class="b2 cedo" data-cedo="${x.h}">Libera ${horaCurta(pad(Math.floor((min(x.h) - janela) / 60)) + ':' + pad((min(x.h) - janela) % 60))}</button>`}</div>`;
   }
   if (!lista.length) grupos = '<div class="card" style="padding:20px;margin-top:24px;text-align:center"><p class="sub" style="font-size:14px">Nenhum remédio para hoje. Veja o tratamento abaixo.</p></div>';
 
   app.innerHTML = `<div class="tela">
-  <div class="topo"><div class="logo" style="width:48px;height:48px;border-radius:12px;font-size:26px"><i class="ti ti-paw" aria-hidden="true"></i></div>
-  <div style="flex:1;min-width:0"><p class="titulo">${esc(nome_cachorro || 'Dog')}</p><p class="sub">${data}</p></div>
+  <div class="topo">${bicho ? `<button class="sem-botao" id="perfil" aria-label="Perfil do ${esc(bicho.nome)}">${avatarImg(bicho, 48)}</button>` : ''}
+  <div style="flex:1;min-width:0"><p class="titulo">${esc(bicho?.nome || 'Remédios')}</p><p class="sub">${data}</p></div>
   <a class="eu" href="#pessoas"><span class="inicial">${esc((sessao.pessoa.nome || '?')[0].toUpperCase())}</span><span>${esc(sessao.pessoa.nome)}</span></a></div>
+  ${fileiraAnimais(bicho)}
+  ${bicho && bicho.lat == null ? `<div class="card aviso" style="margin-top:16px"><span class="q" style="background:var(--laranja-bg);color:var(--laranja)"><i class="ti ti-map-pin" aria-hidden="true"></i></span><div style="flex:1"><p style="margin:0;font-weight:600;color:#000">Marque onde o ${esc(bicho.nome)} fica</p><p class="sub" style="font-size:13px;margin-top:2px">Sem o local marcado, ninguém consegue registrar os remédios dele. Toque estando ao lado dele.</p></div><button class="b1" id="ficaAqui" style="padding:10px 12px;font-size:14px;white-space:nowrap">Fica aqui</button></div>` : ''}
   <div id="instalar"></div>
   <div id="avisoPush"></div>
   <div class="heroi"><svg width="84" height="84" viewBox="0 0 84 84" style="flex:none" aria-hidden="true"><circle cx="42" cy="42" r="34" fill="none" stroke="rgba(0,0,0,.08)" stroke-width="8"/><circle cx="42" cy="42" r="34" fill="none" stroke="#121212" stroke-width="8" stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${circ * (1 - frac)}" transform="rotate(-90 42 42)" style="transition:stroke-dashoffset .6s ease-out"/><text x="42" y="41" text-anchor="middle" style="font:700 20px Figtree,sans-serif;fill:#000">${feitas}/${lista.length}</text><text x="42" y="57" text-anchor="middle" style="font:400 12px Figtree,sans-serif;fill:#333">doses</text></svg><div>${heroiTxt}</div></div>
   ${atrasadas.length ? `<div class="card aviso"><span class="q" style="background:var(--laranja-bg);color:var(--laranja)"><i class="ti ti-alert-triangle" aria-hidden="true"></i></span><span style="flex:1">${atrasadas.length} dose${atrasadas.length > 1 ? 's' : ''} já passou da hora e ninguém marcou</span></div>` : ''}
   <div class="card semana">${semana}</div>
   ${grupos}
-  <div class="secao"><p>Tratamento</p><span>Até quando dar cada um</span></div>
-  <div class="card trat">${remedios.map((r) => { const [bg, fg] = CORES[r.cor] || CORES.roxo; return `<div class="linha"><div class="ic p" style="background:${bg};color:${fg}"><i class="ti ${esc(r.icone)}" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">${esc(r.nome)}</p><p class="st">${descFim(r, hoje)}</p></div><button class="b2" data-fim="${r.id}"><i class="ti ti-calendar-event" style="font-size:15px" aria-hidden="true"></i>${r.continuo || r.fim ? 'Mudar' : 'Até quando?'}</button></div>`; }).join('')}</div>
+  <div class="secao"><p>Tratamento${bicho ? ' do ' + esc(bicho.nome) : ''}</p><span>Até quando dar cada um</span></div>
+  <div class="card trat">${remedios.map((r) => { const [bg, fg] = CORES[r.cor] || CORES.roxo; return `<div class="linha"><div class="ic p" style="background:${bg};color:${fg}"><i class="ti ${esc(r.icone)}" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">${esc(r.nome)}</p><p class="st">${descFim(r, hoje)}</p></div><button class="b2" data-fim="${r.id}"><i class="ti ti-calendar-event" style="font-size:15px" aria-hidden="true"></i>${r.continuo || r.fim ? 'Mudar' : 'Até quando?'}</button></div>`; }).join('')}${bicho ? `<div class="linha"><button class="b2" id="novoRem" style="margin:0"><i class="ti ti-plus" aria-hidden="true"></i>Adicionar remédio</button></div>` : ''}</div>
   </div>`;
 
-  app.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => {
-    const r = remedios.find((x) => x.id === Number(b.dataset.r)), agora = new Date();
-    confirma(`Registrar ${r.nome} das ${horaCurta(b.dataset.h)}?`, `Vai ficar registrado que ${sessao.pessoa.nome} deu às ${pad(agora.getHours())}:${pad(agora.getMinutes())}.`, 'Sim, dei', () => darDose(b, r.id, b.dataset.h));
-  }));
+  app.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => abreFolhaDar(remedios.find((x) => x.id === Number(b.dataset.r)), b.dataset.h)));
+  app.querySelectorAll('[data-cedo]').forEach((b) => (b.onclick = () => toast(`Ainda é cedo: a dose das ${horaCurta(b.dataset.cedo)} só pode ser marcada ${janela} minutos antes da hora.`, { erro: true })));
+  ligaFileira(telaHoje);
+  if ($('perfil')) $('perfil').onclick = () => abreFolhaAnimal(bicho);
+  if ($('ficaAqui')) $('ficaAqui').onclick = () => marcaLocal(bicho);
+  if ($('novoRem')) $('novoRem').onclick = () => abreFolhaRemedio(bicho);
   app.querySelectorAll('[data-fim]').forEach((b) => (b.onclick = () => abreFolhaFim(remedios.find((r) => r.id === Number(b.dataset.fim)))));
   desenhaAvisoPush();
   desenhaInstalar();
@@ -232,7 +425,7 @@ function abreFolhaFim(r) {
   desenhaFolha();
   $('ov').classList.add('on'); $('sh').classList.add('on');
 }
-function fechaFolha() { folhaAberta = false; $('ov').classList.remove('on'); $('sh').classList.remove('on'); }
+function fechaFolha() { folhaAberta = false; $('ov').classList.remove('on'); $('sh').classList.remove('on'); if (aoFecharFolha) { const f = aoFecharFolha; aoFecharFolha = null; f(); } }
 $('ov').onclick = fechaFolha;
 function desenhaFolha() {
   const r = fr, hoje = dados.hoje, [bg, fg] = CORES[r.cor] || CORES.roxo;
@@ -284,7 +477,8 @@ function desenhaFolha() {
 let mesVisto = null, filtroR = 'todos', filtroP = 'todos', diaSel = null;
 const abertos = new Set();
 function telaHistorico() {
-  const { hoje, remedios, doses, alertas } = dados;
+  const { hoje, doses, alertas } = dados;
+  const bicho = animalAtual(), remedios = remediosDo(bicho);
   const ini = mesVisto + '-01', ult = soma(soma(ini, 32).slice(0, 7) + '-01', -1);
   const comeco = remedios.map((r) => r.inicio).sort()[0] || hoje;
   const dadaEm = new Map(doses.map((d) => [chave(d.remedio_id, d.dia, d.horario), d]));
@@ -327,7 +521,9 @@ function telaHistorico() {
         if (dl <= 15) { noh++; tag = '<span class="tg" style="background:#eef0f3;color:var(--grafite)">No horário</span>'; }
         else { atrasos++; tag = `<span class="tg" style="background:var(--laranja-bg);color:var(--laranja)">+${dl >= 60 ? Math.floor(dl / 60) + 'h' + pad(dl % 60) : dl + ' min'}</span>`; }
         soma_ += Math.max(0, dl);
-        st = `<b style="font-weight:600;color:#000">${esc(z.pessoa || 'Alguém')}</b> deu · marcada ${x.h}` + (al ? ` · ${al} aviso${al > 1 ? 's' : ''}` : '');
+        st = `<b style="font-weight:600;color:#000">${esc(z.pessoa || 'Alguém')}</b> deu · marcada ${x.h}` + (al ? ` · ${al} aviso${al > 1 ? 's' : ''}` : '')
+          + (z.distancia_m != null ? ` · <i class="ti ti-map-pin" aria-hidden="true"></i> ${z.distancia_m} m` : '')
+          + (z.rede_empresa === true ? ' · <i class="ti ti-wifi" aria-hidden="true"></i> rede da empresa' : z.rede_empresa === false ? ' · <span style="color:var(--laranja)"><i class="ti ti-wifi-off" aria-hidden="true"></i> outra rede</span>' : '');
       }
       rows += `<div class="row"><div class="ic p" style="background:${bg};color:${fg}"><i class="ti ${esc(x.r.icone)}" aria-hidden="true"></i></div><div class="min0"><p class="nm">${esc(x.r.nome)}</p><p class="st">${st}</p></div><div class="tm"><p class="h" style="color:${z ? '#000' : 'var(--nevoa)'}">${z ? z.hora : '—'}</p>${tag}</div></div>`;
     }
@@ -342,9 +538,10 @@ function telaHistorico() {
   const nomeMes = MESES[Number(mesVisto.slice(5)) - 1];
   app.innerHTML = `<div class="tela">
   <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><p class="titulo">Histórico</p><button class="b2 naoimprime" id="pdf"><i class="ti ti-file-type-pdf" style="font-size:17px" aria-hidden="true"></i>PDF para o vet</button></div>
+  <div class="naoimprime">${fileiraAnimais(bicho)}</div>
   <div class="card" style="padding:16px 14px;margin-top:20px">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px"><button class="ib naoimprime" id="mp" aria-label="Mês anterior"${podeVoltar ? '' : ' disabled'}><i class="ti ti-chevron-left" aria-hidden="true"></i></button>
-  <div style="text-align:center"><p style="margin:0;font-size:16px;font-weight:600">${nomeMes[0].toUpperCase() + nomeMes.slice(1)} ${mesVisto.slice(0, 4)}</p><p class="sub" style="font-size:12px">${esc(dados.nome_cachorro || '')} · tratamento desde ${ddmm(comeco)}</p></div>
+  <div style="text-align:center"><p style="margin:0;font-size:16px;font-weight:600">${nomeMes[0].toUpperCase() + nomeMes.slice(1)} ${mesVisto.slice(0, 4)}</p><p class="sub" style="font-size:12px">${esc(bicho?.nome || '')} · tratamento desde ${ddmm(comeco)}</p></div>
   <button class="ib naoimprime" id="mn" aria-label="Próximo mês"${podeIr ? '' : ' disabled'}><i class="ti ti-chevron-right" aria-hidden="true"></i></button></div>
   <div class="cal" id="cal">${cal}</div>
   <div class="lg"><span><i style="background:var(--carvao)"></i>Todas dadas</span><span><i style="background:var(--laranja-bg);border:1px solid var(--laranja-borda)"></i>Faltou dose</span><span><i style="background:var(--verm-bg);border:1px solid #e57373"></i>Nenhuma</span><span><i style="background:#fff;border:2px solid var(--carvao)"></i>Hoje</span></div></div>
@@ -373,26 +570,30 @@ function telaHistorico() {
   $('mp').onclick = () => { mesVisto = soma(mesVisto + '-01', -1).slice(0, 7); diaSel = null; carrega(); };
   $('mn').onclick = () => { mesVisto = soma(mesVisto + '-01', 32).slice(0, 7); diaSel = null; carrega(); };
   $('pdf').onclick = () => window.print();
+  ligaFileira(() => { filtroR = 'todos'; filtroP = 'todos'; diaSel = null; telaHistorico(); });
 }
 
 /* ---------- PESSOAS ---------- */
 function telaPessoas() {
-  const { pessoas, nome_cachorro } = dados;
+  const { pessoas, animais } = dados;
+  const nomesAnimais = juntaNomes(animais.map((a) => a.nome)) || 'dog';
   app.innerHTML = `<div class="tela">
-  <p class="titulo">Pessoas</p><p class="sub" style="margin-top:4px">Quem marca os remédios do ${esc(nome_cachorro || 'dog')}.</p>
+  <p class="titulo">Pessoas</p><p class="sub" style="margin-top:4px">Quem marca os remédios de ${esc(nomesAnimais)}.</p>
   <div class="card trat" style="margin-top:20px">${pessoas.map((p) => `<div class="linha"><span class="inicial" style="width:36px;height:36px;border-radius:10px;font-size:15px;${p.id === sessao.pessoa.id ? '' : 'background:var(--osso);color:#000;box-shadow:var(--sombra)'}">${esc(p.nome[0].toUpperCase())}</span><div class="min0"><p class="nm" style="font-size:15px">${esc(p.nome)}${p.id === sessao.pessoa.id ? ' <span class="sub">(você)</span>' : ''}</p><p class="st">${p.aparelhos ? `<i class="ti ti-bell" aria-hidden="true"></i> Avisos ligados em ${p.aparelhos} celular${p.aparelhos > 1 ? 'es' : ''}` : '<span style="color:var(--laranja)">Avisos desligados</span>'}</p></div></div>`).join('')}</div>
   <div class="card aviso" style="margin-top:12px"><span class="q" style="background:#dcf8e6;color:#128c4a"><i class="ti ti-brand-whatsapp" aria-hidden="true"></i></span><div style="flex:1"><p style="margin:0;font-weight:600;color:#000">Chamar mais alguém</p><p class="sub" style="font-size:13px;margin-top:2px">Manda o link do app pelo WhatsApp. O PIN você passa à parte.</p></div><a class="b1" id="zap" href="#" style="padding:10px 14px;font-size:14px;text-decoration:none;white-space:nowrap">Compartilhar</a></div>
   <div class="secao"><p>Avisos neste celular</p></div>
   <div id="avisoPush2"></div>
   <div class="secao"><p>Casa</p></div>
   <div class="card trat">
-  <div class="linha"><div class="ic p" style="background:var(--gelo);color:#000"><i class="ti ti-paw" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">Nome do cachorro</p><p class="st">${esc(nome_cachorro || '—')}</p></div><button class="b2" id="renomeia">Mudar</button></div>
+  ${animais.map((a) => `<div class="linha">${avatarImg(a, 36)}<div class="min0"><p class="nm" style="font-size:15px">${esc(a.nome)}</p><p class="st">${a.lat == null ? '<span style="color:var(--laranja)">Local não marcado</span>' : `Local marcado · raio de ${a.raio_m} m`}</p></div><button class="b2" data-edit-animal="${a.id}">Editar</button></div>`).join('')}
+  <div class="linha"><button class="b2" id="novoAnimal" style="margin:0"><i class="ti ti-plus" aria-hidden="true"></i>Adicionar animal</button></div>
+  <div class="linha"><div class="ic p" style="background:var(--gelo);color:#000"><i class="ti ti-wifi" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">Rede da empresa</p><p class="st">${!dados.tem_rede ? 'Não gravada' : dados.na_rede ? 'Este celular está nela agora' : 'Gravada · este celular está em outra rede'}</p></div><button class="b2" id="gravaRede">${dados.tem_rede ? 'Gravar de novo' : 'Gravar'}</button></div>
   <div class="linha"><div class="ic p" style="background:var(--osso);color:#000"><i class="ti ti-lock" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">PIN da casa</p><p class="st" id="pinTxt">••••</p></div><button class="b2" id="verPin">Ver</button><button class="b2" id="trocaPin" style="margin-left:6px">Trocar</button></div>
   <div class="linha"><div class="ic p" style="background:var(--osso);color:#000"><i class="ti ti-switch-horizontal" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">Trocar de pessoa</p><p class="st">Este celular está como ${esc(sessao.pessoa.nome)}.</p></div><button class="b2" id="troca">Trocar</button></div>
   <div class="linha"><div class="ic p" style="background:var(--verm-bg);color:var(--verm)"><i class="ti ti-logout" aria-hidden="true"></i></div><div class="min0"><p class="nm" style="font-size:15px">Sair deste celular</p><p class="st">Esquece o PIN aqui. Os registros continuam.</p></div><button class="b2" id="sai">Sair</button></div>
   </div></div>`;
   desenhaAvisoPush('avisoPush2', true);
-  const texto = `Oi! Estou usando um app para marcar os remédios do ${nome_cachorro || 'cachorro'}: quem deu e a que horas, com aviso no celular se ninguém der. Abre aqui: ${location.origin}
+  const texto = `Oi! Estou usando um app para marcar os remédios de ${nomesAnimais}: quem deu e a que horas, com aviso no celular se ninguém der. Abre aqui: ${location.origin}
 O PIN da casa eu te passo.`;
   $('zap').href = 'https://wa.me/?text=' + encodeURIComponent(texto);
   $('zap').target = '_blank'; $('zap').rel = 'noopener';
@@ -404,7 +605,9 @@ O PIN da casa eu te passo.`;
     toast('PIN trocado. Os outros celulares vão pedir o PIN novo.');
     telaPessoas();
   });
-  $('renomeia').onclick = () => pergunta('Nome do cachorro', nome_cachorro, async (v) => { await api('cachorro', { nome: v }); toast('Nome salvo'); carrega(true); });
+  app.querySelectorAll('[data-edit-animal]').forEach((b) => (b.onclick = () => abreFolhaAnimal(animais.find((a) => a.id === Number(b.dataset.editAnimal)))));
+  $('novoAnimal').onclick = () => abreFolhaAnimal(null);
+  $('gravaRede').onclick = () => confirma('Gravar a rede da empresa?', 'Faça isso conectado no Wi-Fi da empresa. Cada dose passa a mostrar se foi marcada nessa rede ou em outra. Não bloqueia ninguém.', 'Gravar esta rede', async () => { try { await api('rede_empresa'); toast('Rede da empresa gravada'); carrega(true); } catch (err) { toast(err.message, { erro: true }); } });
   $('troca').onclick = () => confirma('Trocar de pessoa?', 'Você escolhe outro nome com o mesmo PIN.', 'Trocar', () => { const pin = sessao.pin; sessao = {}; gravaSessao({}); sessao.pin = pin; api('estado').then((e) => { $('nav').hidden = true; telaEntrar(e); $('pin').value = pin; }); });
   $('sai').onclick = () => confirma('Sair deste celular?', 'Para entrar de novo, vai precisar do PIN da casa.', 'Sair', () => { sessao = {}; gravaSessao({}); location.hash = ''; inicia(); });
 }

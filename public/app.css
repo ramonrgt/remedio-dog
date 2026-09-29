@@ -150,3 +150,30 @@ button{font-family:inherit}
   .acc{break-inside:avoid;box-shadow:none;border:1px solid var(--linha)}
   body{background:#fff}
 }
+
+/* animais, carinhas e folhas novas */
+.pets{display:flex;gap:14px;margin-top:20px;overflow-x:auto;padding:4px 2px 6px;scrollbar-width:none}
+.pets::-webkit-scrollbar{display:none}
+.pet{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--ardosia);cursor:pointer;background:none;border:none;padding:0;flex:none;max-width:64px}
+.pet .av{width:58px;height:58px;border-radius:16px;background:var(--branco);box-shadow:var(--sombra);display:flex;align-items:center;justify-content:center;overflow:hidden;transition:box-shadow .2s,transform .2s}
+.pet .av img{width:58px!important;height:58px!important;border-radius:16px!important}
+.pet:hover .av{transform:translateY(-2px)}
+.pet.on{color:#000;font-weight:600}
+.pet.on .av{box-shadow:0 0 0 2px var(--papel),0 0 0 4px var(--carvao)}
+.pet .add{background:var(--osso);box-shadow:none;border:1.5px dashed var(--nevoa2);color:var(--ardosia);font-size:22px}
+.sem-botao{background:none;border:none;padding:0;cursor:pointer;flex:none}
+.grade-av{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.opt{aspect-ratio:1;border-radius:14px;background:var(--branco);border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;box-shadow:var(--sombra);padding:3px;transition:transform .15s,box-shadow .2s;overflow:hidden}
+.opt img{width:100%;height:100%;border-radius:11px;object-fit:cover}
+.opt:hover{transform:scale(1.04)}
+.opt.on{box-shadow:0 0 0 2px var(--branco),0 0 0 4px var(--azul)}
+.grade-ic{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+.grade-ic .opt{font-size:20px;color:#000;border-radius:10px}
+.rot{margin:18px 0 8px;font-size:14px;font-weight:500;color:var(--grafite)}
+.hora-lin{display:flex;gap:8px;align-items:center;margin-top:8px}
+.hora-lin input{flex:1;height:44px;border:1px solid var(--linha);border-radius:8px;padding:0 12px;font:500 16px Figtree,sans-serif;background:var(--branco)}
+.chk{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--linha);font-size:14px;line-height:1.45}
+.chk:first-child{border-top:none}
+.dotok{width:26px;height:26px;border-radius:50%;background:var(--carvao);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;flex:none;transition:background .3s}
+.dose .cedo{margin-left:auto;white-space:nowrap;font-size:13px;color:var(--ardosia)}
+@media (max-width:360px){.grade-ic{grid-template-columns:repeat(4,minmax(0,1fr))}}
