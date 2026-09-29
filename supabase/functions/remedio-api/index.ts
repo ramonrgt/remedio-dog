@@ -83,27 +83,37 @@ Deno.serve(async (req) => {
         select nome_cachorro, janela_antes_min, ip_empresa is not null as tem_rede, coalesce(ip_empresa = ${ip}, false) as na_rede,
                (now() at time zone ${FUSO})::date::text as hoje, to_char(now() at time zone ${FUSO}, 'HH24:MI') as agora
           from remedio.casa`;
-      const animais = await sql`select id, nome, avatar, lat, lng, raio_m, ordem from remedio.animais order by ordem, id`;
-      const remedios = await sql`
+      const [animais, remedios, doses, alertas, pessoas, tentativas] = await Promise.all([
+        sql`select a.id, a.nome, a.avatar, a.lat, a.lng, a.raio_m, a.ordem, p.nome as local_por,
+                   to_char(a.local_em at time zone ${FUSO}, 'DD/MM "às" HH24:MI') as local_em
+              from remedio.animais a left join remedio.pessoas p on p.id = a.local_por order by a.ordem, a.id`,
+        sql`
         select id, animal_id, nome, icone, cor, inicio::text, fim::text, continuo, alerta, ordem,
                array(select to_char(h, 'HH24:MI') from unnest(horarios) h order by h) as horarios
-          from remedio.remedios order by ordem, id`;
-      const doses = await sql`
+          from remedio.remedios order by ordem, id`,
+        sql`
         select d.id, d.remedio_id, d.dia::text, to_char(d.horario, 'HH24:MI') as horario,
                to_char(d.dado_em at time zone ${FUSO}, 'HH24:MI') as hora, d.pessoa_id, p.nome as pessoa,
                d.dado_em > now() - interval '15 minutes' as desfazivel,
                round(d.distancia_m)::int as distancia_m, d.rede_empresa
           from remedio.doses d left join remedio.pessoas p on p.id = d.pessoa_id
          where d.dia between ${b.de as string}::date and ${b.ate as string}::date
-         order by d.dia, d.horario`;
-      const alertas = await sql`
+         order by d.dia, d.horario`,
+        sql`
         select remedio_id, dia::text, to_char(horario, 'HH24:MI') as horario, enviados
-          from remedio.alertas where dia between ${b.de as string}::date and ${b.ate as string}::date`;
-      const pessoas = await sql`
+          from remedio.alertas where dia between ${b.de as string}::date and ${b.ate as string}::date`,
+        sql`
         select p.id, p.nome, count(i.id)::int as aparelhos
           from remedio.pessoas p left join remedio.inscricoes i on i.pessoa_id = p.id
-         group by p.id order by p.nome`;
-      return responde(200, { ...c, animais, remedios, doses, alertas, pessoas, vapid: VAPID_PUBLICA });
+         group by p.id order by p.nome`,
+        sql`
+        select t.remedio_id, t.dia::text, to_char(t.horario, 'HH24:MI') as horario, p.nome as pessoa,
+               to_char(t.em at time zone ${FUSO}, 'HH24:MI') as hora, t.motivo, round(t.distancia_m)::int as distancia_m
+          from remedio.tentativas t left join remedio.pessoas p on p.id = t.pessoa_id
+         where t.dia between ${b.de as string}::date and ${b.ate as string}::date
+         order by t.em`,
+      ]);
+      return responde(200, { ...c, animais, remedios, doses, alertas, pessoas, tentativas, vapid: VAPID_PUBLICA });
     }
 
     if (b.acao === 'dar') {
@@ -121,15 +131,23 @@ Deno.serve(async (req) => {
            and (now() at time zone ${FUSO})::date >= r.inicio
            and (r.continuo or r.fim is null or (now() at time zone ${FUSO})::date <= r.fim)`;
       if (!r) return responde(400, { erro: 'Essa dose não é de hoje.' });
+      const barra = async (motivo: string, dist: number | null, prec: number | null) => {
+        await sql`insert into remedio.tentativas (remedio_id, dia, horario, pessoa_id, motivo, distancia_m, precisao_m, ip)
+                  values (${r.id}, ${r.hoje}, ${horario}::time, ${b.pessoa_id as number}, ${motivo}, ${dist}, ${prec}, ${ip})`.catch(() => {});
+      };
+      if (!r.na_janela) await barra('cedo', null, null);
       if (!r.na_janela) return responde(403, { erro: `Essa dose só pode ser marcada a partir das ${r.libera_as}.` });
 
       // Trava de local: só registra perto do animal. O GPS dentro de prédio erra; metade do
       // erro informado pelo celular (até 7,5 m) entra de folga.
+      if (r.lat === null || r.lng === null) await barra('sem_local', null, null);
       if (r.lat === null || r.lng === null) return responde(409, { erro: `O local do ${r.animal} ainda não foi marcado. Toque em "O ${r.animal} fica aqui" estando ao lado dele.` });
       const lat = num(b.lat), lng = num(b.lng), precisao = num(b.precisao);
-      if (lat === null || lng === null || precisao === null) return responde(400, { erro: 'Sem localização. Libere a localização para o app e tente de novo.' });
+      if (lat === null || lng === null || precisao === null) { await barra('sem_gps', null, null); return responde(400, { erro: 'Sem localização. Libere a localização para o app e tente de novo.' }); }
+      if (precisao > 50) await barra('impreciso', lat !== null && r.lat !== null ? metros(lat, lng!, r.lat, r.lng) : null, precisao);
       if (precisao > 50) return responde(400, { erro: `O GPS está impreciso (±${Math.round(precisao)} m). Ligue o Wi-Fi, espere alguns segundos e tente de novo.` });
       const dist = metros(lat, lng, r.lat, r.lng);
+      if (dist > r.raio_m + Math.min(precisao, 15) / 2) await barra('longe', dist, precisao);
       if (dist > r.raio_m + Math.min(precisao, 15) / 2) return responde(403, { erro: `Você está a ${Math.round(dist)} m do ${r.animal}. Chegue mais perto (até ${r.raio_m} m) para registrar.`, distancia_m: Math.round(dist) });
       const naRede = r.ip_empresa ? r.ip_empresa === ip : null;
 
@@ -220,7 +238,8 @@ Deno.serve(async (req) => {
       const lat = num(b.lat), lng = num(b.lng), precisao = num(b.precisao);
       if (lat === null || lng === null || precisao === null) return responde(400, { erro: 'Sem localização.' });
       if (precisao > 30) return responde(400, { erro: `O GPS está impreciso (±${Math.round(precisao)} m). Ligue o Wi-Fi, espere alguns segundos e tente de novo.` });
-      const feito = await sql`update remedio.animais set lat = ${lat}, lng = ${lng} where id = ${Number(b.animal_id)} returning nome`;
+      const quem = (await pessoaExiste(b.pessoa_id)) ? (b.pessoa_id as number) : null;
+      const feito = await sql`update remedio.animais set lat = ${lat}, lng = ${lng}, local_por = ${quem}, local_em = now() where id = ${Number(b.animal_id)} returning nome`;
       if (!feito.length) return responde(404, { erro: 'Animal não encontrado.' });
       return responde(200, { ok: true });
     }
