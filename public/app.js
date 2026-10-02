@@ -343,6 +343,46 @@ function abreFolhaRemedio(a) {
   });
 }
 
+/* ---------- registro do admin (sem GPS e sem horário) ---------- */
+const souAdmin = () => !!dados?.pessoas?.find((p) => p.id === sessao.pessoa?.id)?.admin;
+const botaoAdmin = (rid, dia, h) => `<div class="adm-lin"><button class="b2" data-adm="${rid}|${dia}|${h}"><i class="ti ti-shield-check" aria-hidden="true"></i>Registrar como admin</button></div>`;
+function ligaAdmin(raiz) {
+  raiz.querySelectorAll('[data-adm]').forEach((b) => (b.onclick = () => {
+    const [rid, dia, h] = b.dataset.adm.split('|');
+    abreFolhaAdmin(dados.remedios.find((r) => r.id === Number(rid)), dia, h);
+  }));
+}
+function abreFolhaAdmin(r, dia, h) {
+  const a = dados.animais.find((x) => x.id === r.animal_id), [bg, fg] = CORES[r.cor] || CORES.roxo;
+  const agoraHM = () => { const n = new Date(); return pad(n.getHours()) + ':' + pad(n.getMinutes()); };
+  let quem = sessao.pessoa.id, hora = dia === dados.hoje && min(agoraHM()) < min(h) ? agoraHM() : h;
+  const html = `<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px"><div class="ic" style="background:${bg};color:${fg}"><i class="ti ${esc(r.icone)}" aria-hidden="true"></i></div><div class="min0"><p class="sub">Registro do admin · ${ddmm(dia)}</p><p style="margin:0;font-size:20px;font-weight:700;line-height:1.2">${esc(r.nome)} do ${esc(a?.nome || '')} · ${horaCurta(h)}</p></div><button class="ib" id="mx" aria-label="Fechar" style="margin-left:auto"><i class="ti ti-x" aria-hidden="true"></i></button></div>
+  <p class="rot">Quem deu</p><div class="qs" id="mQuem">${dados.pessoas.map((p) => `<button class="chip${p.id === quem ? ' on' : ''}" data-q="${p.id}">${esc(p.nome)}</button>`).join('')}</div>
+  <p class="rot">A que horas</p>
+  <div class="hora-lin"><input type="time" id="mHora" value="${hora}"></div>
+  <div class="qs" style="margin-top:8px"><button class="chip" data-atalho="agora">Agora</button><button class="chip" data-atalho="dose">Na hora da dose</button></div>
+  <div style="background:var(--laranja-bg);border-radius:10px;padding:10px 12px;margin-top:14px;font-size:13px;color:#7a3a07;line-height:1.5"><i class="ti ti-shield-check" aria-hidden="true"></i> Sem GPS. No histórico fica "registrado pelo ${esc(sessao.pessoa.nome)}". Os alertas dessa dose param na hora.</div>
+  <p class="erro-txt" id="mEr"></p>
+  <div style="display:flex;gap:10px;margin-top:4px"><button class="b2" id="mc" style="padding:12px 16px;font-size:15px">Cancelar</button><button class="b1" id="ms" style="flex:1"></button></div>`;
+  abreFolha(html, (sh) => {
+    const rotulo = () => { sh.querySelector('#ms').textContent = `Registrar: ${dados.pessoas.find((p) => p.id === quem)?.nome} às ${hora}`; };
+    rotulo();
+    sh.querySelectorAll('[data-q]').forEach((b) => (b.onclick = () => { quem = Number(b.dataset.q); sh.querySelectorAll('[data-q]').forEach((x) => x.classList.toggle('on', x === b)); rotulo(); }));
+    const campo = sh.querySelector('#mHora');
+    campo.onchange = () => { hora = campo.value; rotulo(); };
+    sh.querySelectorAll('[data-atalho]').forEach((b) => (b.onclick = () => { hora = b.dataset.atalho === 'agora' ? agoraHM() : h; campo.value = hora; rotulo(); }));
+    sh.querySelector('#mx').onclick = sh.querySelector('#mc').onclick = fechaFolha;
+    sh.querySelector('#ms').onclick = async () => {
+      if (!/^\d\d:\d\d$/.test(hora)) return (sh.querySelector('#mEr').textContent = 'Escolha a hora.');
+      const bt = sh.querySelector('#ms'); bt.disabled = true;
+      try {
+        await api('dar_admin', { remedio_id: r.id, dia, horario: h, quem_id: quem, hora });
+        fechaFolha(); toast(`${r.nome} das ${horaCurta(h)} registrado`); carrega(true);
+      } catch (err) { sh.querySelector('#mEr').textContent = err.message; bt.disabled = false; }
+    };
+  });
+}
+
 /* ---------- HOJE ---------- */
 function telaHoje() {
   const { hoje, agora, doses } = dados;
@@ -380,8 +420,8 @@ function telaHoje() {
     const d = dadas.get(x.r.id + '|' + x.h), [bg, fg] = CORES[x.r.cor] || CORES.roxo;
     const late = !d && min(agora) >= min(x.h) + 5;
     const dl = min(agora) - min(x.h);
-    const st = d ? `${esc(d.pessoa || 'Alguém')} deu às ${d.hora}` : late ? `Atrasada ${dl >= 60 ? Math.floor(dl / 60) + 'h' + (dl % 60 ? pad(dl % 60) : '') : dl + ' min'}` : min(agora) >= min(x.h) ? 'Agora' : `Às ${horaCurta(x.h)}${x.r.alerta ? ' · lembrete às ' + horaCurta(pad(Math.floor((min(x.h) - 10) / 60)) + ':' + pad((min(x.h) - 10) % 60)) : ''}`;
-    grupos += `<div class="card dose${d ? ' ok' : late ? ' late' : ''}"><div class="ic" style="background:${bg};color:${fg}"><i class="ti ${esc(x.r.icone)}" aria-hidden="true"></i></div><div class="min0"><p class="nm">${esc(x.r.nome)}</p><p class="st">${st}</p></div>${d ? `<div class="ck${d.id === ultimaDada ? ' novo' : ''}"><i class="ti ti-check" aria-hidden="true"></i></div>` : min(agora) >= min(x.h) - janela ? `<button class="b1" data-r="${x.r.id}" data-h="${x.h}">Dei agora</button>` : `<button class="b2 cedo" data-cedo="${x.h}">Libera ${horaCurta(pad(Math.floor((min(x.h) - janela) / 60)) + ':' + pad((min(x.h) - janela) % 60))}</button>`}</div>`;
+    const st = d ? `${esc(d.pessoa || 'Alguém')} deu às ${d.hora}${d.registrado_por ? ' · registro do admin' : ''}` : late ? `Atrasada ${dl >= 60 ? Math.floor(dl / 60) + 'h' + (dl % 60 ? pad(dl % 60) : '') : dl + ' min'}` : min(agora) >= min(x.h) ? 'Agora' : `Às ${horaCurta(x.h)}${x.r.alerta ? ' · lembrete às ' + horaCurta(pad(Math.floor((min(x.h) - 10) / 60)) + ':' + pad((min(x.h) - 10) % 60)) : ''}`;
+    grupos += `<div class="card dose${d ? ' ok' : late ? ' late' : ''}"><div class="ic" style="background:${bg};color:${fg}"><i class="ti ${esc(x.r.icone)}" aria-hidden="true"></i></div><div class="min0"><p class="nm">${esc(x.r.nome)}</p><p class="st">${st}</p></div>${d ? `<div class="ck${d.id === ultimaDada ? ' novo' : ''}"><i class="ti ti-check" aria-hidden="true"></i></div>` : min(agora) >= min(x.h) - janela ? `<button class="b1" data-r="${x.r.id}" data-h="${x.h}">Dei agora</button>` : `<button class="b2 cedo" data-cedo="${x.h}">Libera ${horaCurta(pad(Math.floor((min(x.h) - janela) / 60)) + ':' + pad((min(x.h) - janela) % 60))}</button>`}</div>${!d && souAdmin() ? botaoAdmin(x.r.id, hoje, x.h) : ''}`;
   }
   if (!lista.length) grupos = '<div class="card" style="padding:20px;margin-top:24px;text-align:center"><p class="sub" style="font-size:14px">Nenhum remédio para hoje. Veja o tratamento abaixo.</p></div>';
 
@@ -405,6 +445,7 @@ function telaHoje() {
   app.querySelectorAll('[data-r]').forEach((b) => (b.onclick = () => abreFolhaDar(remedios.find((x) => x.id === Number(b.dataset.r)), b.dataset.h)));
   app.querySelectorAll('[data-cedo]').forEach((b) => (b.onclick = () => toast(`Ainda é cedo: a dose das ${horaCurta(b.dataset.cedo)} só pode ser marcada ${janela} minutos antes da hora.`, { erro: true })));
   ligaFileira(telaHoje);
+  ligaAdmin(app);
   if ($('perfil')) $('perfil').onclick = () => abreFolhaAnimal(bicho);
   if ($('ficaAqui')) $('ficaAqui').onclick = () => marcaLocal(bicho);
   if ($('novoRem')) $('novoRem').onclick = () => abreFolhaRemedio(bicho);
@@ -539,7 +580,7 @@ function telaHistorico() {
       const z = dadaEm.get(chave(x.r.id, d, x.h)), al = avisos.get(chave(x.r.id, d, x.h)) || 0, [bg, fg] = CORES[x.r.cor] || CORES.roxo;
       let tag, st;
       if (!z && d === hoje && min(dados.agora) < min(x.h) + 5) { tag = '<span class="tg" style="background:var(--osso);color:var(--ardosia)">Mais tarde</span>'; st = 'Às ' + horaCurta(x.h); }
-      else if (!z) { tot++; tag = '<span class="tg" style="background:var(--verm-bg);color:var(--verm)">Não dada</span>'; st = `Marcada ${x.h}` + (al ? ` · ${al} aviso${al > 1 ? 's' : ''} sem resposta` : ' · ninguém registrou'); }
+      else if (!z) { tot++; tag = '<span class="tg" style="background:var(--verm-bg);color:var(--verm)">Não dada</span>'; st = `Marcada ${x.h}` + (al ? ` · ${al} aviso${al > 1 ? 's' : ''} sem resposta` : ' · ninguém registrou') + (souAdmin() ? `<br>${botaoAdmin(x.r.id, d, x.h)}` : ''); }
       else {
         tot++; dad++;
         const dl = min(z.hora) - min(x.h);
@@ -548,6 +589,7 @@ function telaHistorico() {
         soma_ += Math.max(0, dl);
         st = `<b style="font-weight:600;color:#000">${esc(z.pessoa || 'Alguém')}</b> deu · marcada ${x.h}` + (al ? ` · ${al} aviso${al > 1 ? 's' : ''}` : '')
           + (z.distancia_m != null ? ` · <i class="ti ti-map-pin" aria-hidden="true"></i> ${z.distancia_m} m` : '')
+          + (z.registrado_por ? `<br><i class="ti ti-shield-check" aria-hidden="true"></i> registrado pelo ${esc(z.registrado_por)} em ${esc(z.registrado_em)}` : '')
           + (z.rede_empresa === true ? ' · <i class="ti ti-wifi" aria-hidden="true"></i> rede da empresa' : z.rede_empresa === false ? ' · <span style="color:var(--laranja)"><i class="ti ti-wifi-off" aria-hidden="true"></i> outra rede</span>' : '');
       }
       rows += `<div class="row"><div class="ic p" style="background:${bg};color:${fg}"><i class="ti ${esc(x.r.icone)}" aria-hidden="true"></i></div><div class="min0"><p class="nm">${esc(x.r.nome)}</p><p class="st">${st}</p></div><div class="tm"><p class="h" style="color:${z ? '#000' : 'var(--nevoa)'}">${z ? z.hora : '—'}</p>${tag}</div></div>`;
@@ -598,6 +640,7 @@ function telaHistorico() {
   $('mn').onclick = () => { mesVisto = soma(mesVisto + '-01', 32).slice(0, 7); diaSel = null; carrega(); };
   $('pdf').onclick = () => window.print();
   ligaFileira(() => { filtroR = 'todos'; filtroP = 'todos'; diaSel = null; telaHistorico(); });
+  ligaAdmin(app);
 }
 
 /* ---------- PESSOAS ---------- */

@@ -180,3 +180,6 @@ button{font-family:inherit}
 @media (max-width:360px){.grade-ic{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .avt{display:flex;align-items:flex-end;justify-content:center;background:#fff;box-shadow:var(--sombra);overflow:hidden;box-sizing:border-box;flex:none}
 .avt img{width:100%;height:100%;object-fit:contain;object-position:center bottom;display:block}
+.adm-lin{display:flex;justify-content:flex-end;margin:-2px 0 12px}
+.adm-lin .b2{font-size:13px;padding:7px 11px}
+.row .adm-lin{justify-content:flex-start;margin:6px 0 0}

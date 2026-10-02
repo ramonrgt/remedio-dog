@@ -95,15 +95,17 @@ Deno.serve(async (req) => {
         select d.id, d.remedio_id, d.dia::text, to_char(d.horario, 'HH24:MI') as horario,
                to_char(d.dado_em at time zone ${FUSO}, 'HH24:MI') as hora, d.pessoa_id, p.nome as pessoa,
                d.dado_em > now() - interval '15 minutes' as desfazivel,
-               round(d.distancia_m)::int as distancia_m, d.rede_empresa
+               round(d.distancia_m)::int as distancia_m, d.rede_empresa,
+               rp.nome as registrado_por, to_char(d.registrado_em at time zone ${FUSO}, 'DD/MM HH24:MI') as registrado_em
           from remedio.doses d left join remedio.pessoas p on p.id = d.pessoa_id
+          left join remedio.pessoas rp on rp.id = d.registrado_por
          where d.dia between ${b.de as string}::date and ${b.ate as string}::date
          order by d.dia, d.horario`,
         sql`
         select remedio_id, dia::text, to_char(horario, 'HH24:MI') as horario, enviados
           from remedio.alertas where dia between ${b.de as string}::date and ${b.ate as string}::date`,
         sql`
-        select p.id, p.nome, count(i.id)::int as aparelhos
+        select p.id, p.nome, p.admin, count(i.id)::int as aparelhos
           from remedio.pessoas p left join remedio.inscricoes i on i.pessoa_id = p.id
          group by p.id order by p.nome`,
         sql`
@@ -172,6 +174,39 @@ Deno.serve(async (req) => {
           texto: `Às ${nova.hora}. Os avisos pararam.`,
           tag: `dose-${horario}`,
         }, { exceto: b.pessoa_id as number }).catch(() => {});
+      }
+      return responde(200, { dose: nova });
+    }
+
+    if (b.acao === 'dar_admin') {
+      const [eu] = await sql`select admin from remedio.pessoas where id = ${Number(b.pessoa_id)}`;
+      if (!eu?.admin) return responde(403, { erro: 'Só o admin registra dose sem GPS.' });
+      const dia = String(b.dia ?? ''), horario = String(b.horario ?? ''), horaDada = String(b.hora ?? '');
+      if (!dataOk(dia) || !/^\d\d:\d\d$/.test(horario) || !/^\d\d:\d\d$/.test(horaDada)) return responde(400, { erro: 'Dia ou hora inválidos.' });
+      const [quem] = await sql`select id, nome from remedio.pessoas where id = ${Number(b.quem_id)}`;
+      if (!quem) return responde(400, { erro: 'Escolha quem deu.' });
+      const [r] = await sql`
+        select r.id, r.nome, a.nome as animal,
+               (${dia}::date + ${horaDada}::time) at time zone ${FUSO} as dado_em,
+               (${dia}::date + ${horaDada}::time) at time zone ${FUSO} > now() as no_futuro,
+               ${dia}::date < (now() at time zone ${FUSO})::date - 30 as velho
+          from remedio.remedios r join remedio.animais a on a.id = r.animal_id
+         where r.id = ${Number(b.remedio_id)}
+           and ${horario}::time = any(r.horarios)
+           and ${dia}::date >= r.inicio
+           and (r.continuo or r.fim is null or ${dia}::date <= r.fim)`;
+      if (!r) return responde(400, { erro: 'Essa dose não existe nesse dia.' });
+      if (r.no_futuro) return responde(400, { erro: 'A hora informada ainda não chegou.' });
+      if (r.velho) return responde(400, { erro: 'Só dá para registrar doses dos últimos 30 dias.' });
+      const [nova] = await sql`
+        insert into remedio.doses (remedio_id, dia, horario, pessoa_id, dado_em, registrado_por, registrado_em)
+        values (${r.id}, ${dia}::date, ${horario}::time, ${quem.id}, ${r.dado_em}, ${Number(b.pessoa_id)}, now())
+        on conflict (remedio_id, dia, horario) do nothing
+        returning id, to_char(dado_em at time zone ${FUSO}, 'HH24:MI') as hora`;
+      if (!nova) return responde(409, { erro: 'Essa dose já está registrada.' });
+      const [al] = await sql`select enviados from remedio.alertas where remedio_id = ${r.id} and dia = ${dia}::date and horario = ${horario}::time`;
+      if (al?.enviados > 0) {
+        await avisaTodos({ titulo: `${quem.nome} deu: ${r.animal} — ${r.nome.toLowerCase()} das ${hora(horario)}`, texto: `Registrado pelo admin. Os avisos pararam.`, tag: `dose-${horario}` }).catch(() => {});
       }
       return responde(200, { dose: nova });
     }
