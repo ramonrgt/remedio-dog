@@ -8,7 +8,7 @@
 // Só aceita a chave CRON_SECRET (a mesma do Vault que o banco usa).
 // Deploy: npx supabase functions deploy remedio-alerta --no-verify-jwt --use-api --project-ref sfsudyytbushirwlfsce
 
-import { avisaTodos, CORS, hora, responde, sql } from '../_shared/comum.ts';
+import { avisaDosesDadas, avisaTodos, CORS, hora, responde, sql } from '../_shared/comum.ts';
 
 const FUSO = 'America/Sao_Paulo';
 const CRON = Deno.env.get('CRON_SECRET') ?? '';
@@ -21,9 +21,12 @@ Deno.serve(async (req) => {
   if (!CRON || chave !== CRON) return responde(401, { erro: 'Só a rodada do banco chama isto.' });
 
   try {
+    // Primeiro o "fulano deu" que já pode sair (substitui no celular o alerta do mesmo horário).
+    const deu = await avisaDosesDadas();
+
     // Sem celular inscrito, não há a quem avisar — e o histórico não conta aviso que não saiu.
     const [ins] = await sql`select count(*)::int as n from remedio.inscricoes`;
-    if (!ins.n) return responde(200, { doses: 0, sem_celulares: true });
+    if (!ins.n) return responde(200, { deu, doses: 0, sem_celulares: true });
 
     // tipo 'lembrete': entre 10 e 5 min antes, sem registro ainda.
     // tipo 'atraso': 5 min depois ou mais, antes da dose seguinte, com o último aviso há 4+ min.
@@ -81,7 +84,7 @@ Deno.serve(async (req) => {
       const r = await avisaTodos({ ...aviso, tag: `dose-${horario.slice(0, 5)}`, renotificar: tipo === 'atraso' });
       saida.push({ horario, tipo, remedios: g.map((p) => p.nome), aviso: n, ...r });
     }
-    return responde(200, { grupos: saida.length, saida });
+    return responde(200, { deu, grupos: saida.length, saida });
   } catch (e) {
     console.error(e);
     return responde(500, { erro: (e as Error).message });

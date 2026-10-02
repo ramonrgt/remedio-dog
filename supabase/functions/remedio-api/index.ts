@@ -2,7 +2,7 @@
 // POST { acao, pin, ... }; fora `estado` e `configurar`, o PIN da casa é conferido.
 // Deploy: npx supabase functions deploy remedio-api --no-verify-jwt --project-ref sfsudyytbushirwlfsce
 
-import { avisaTodos, CORS, hora, responde, sql, VAPID_PUBLICA } from '../_shared/comum.ts';
+import { avisaDosesDadas, avisaTodos, CORS, hora, responde, sql, VAPID_PUBLICA } from '../_shared/comum.ts';
 
 const FUSO = 'America/Sao_Paulo';
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -165,16 +165,7 @@ Deno.serve(async (req) => {
            where d.remedio_id = ${r.id} and d.dia = ${r.hoje} and d.horario = ${horario}::time`;
         return responde(409, { erro: `${ja?.pessoa ?? 'Alguém'} já deu às ${ja?.hora ?? '?'}.` });
       }
-      // Se a dose já tinha disparado aviso, avisa que alguém deu — e o aviso some.
-      const [al] = await sql`select enviados from remedio.alertas where remedio_id = ${r.id} and dia = ${r.hoje} and horario = ${horario}::time`;
-      if (al?.enviados > 0) {
-        const [p] = await sql`select nome from remedio.pessoas where id = ${b.pessoa_id as number}`;
-        await avisaTodos({
-          titulo: `${p.nome} deu: ${r.animal} — ${r.nome.toLowerCase()} das ${hora(horario)}`,
-          texto: `Às ${nova.hora}. Os avisos pararam.`,
-          tag: `dose-${horario}`,
-        }, { exceto: b.pessoa_id as number }).catch(() => {});
-      }
+      await avisaDosesDadas().catch(() => {});
       return responde(200, { dose: nova });
     }
 
@@ -204,10 +195,7 @@ Deno.serve(async (req) => {
         on conflict (remedio_id, dia, horario) do nothing
         returning id, to_char(dado_em at time zone ${FUSO}, 'HH24:MI') as hora`;
       if (!nova) return responde(409, { erro: 'Essa dose já está registrada.' });
-      const [al] = await sql`select enviados from remedio.alertas where remedio_id = ${r.id} and dia = ${dia}::date and horario = ${horario}::time`;
-      if (al?.enviados > 0) {
-        await avisaTodos({ titulo: `${quem.nome} deu: ${r.animal} — ${r.nome.toLowerCase()} das ${hora(horario)}`, texto: `Registrado pelo admin. Os avisos pararam.`, tag: `dose-${horario}` }).catch(() => {});
-      }
+      await avisaDosesDadas().catch(() => {});
       return responde(200, { dose: nova });
     }
 
